@@ -48,11 +48,11 @@ pub fn parse(s: &str) -> AppResult<Node> {
     let mut stack = vec![Node::default()];
     let open = |e: &quick_xml::events::BytesStart| -> Node {
         Node {
-            name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
+            name: e.local_name().as_ref().to_string(),
             attrs: e
                 .attributes()
                 .flatten()
-                .map(|a| (String::from_utf8_lossy(a.key.local_name().as_ref()).into_owned(), a.unescape_value().map(|v| v.into_owned()).unwrap_or_default()))
+                .map(|a| (a.key.local_name().as_ref().to_string(), a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default()))
                 .collect(),
             ..Default::default()
         }
@@ -73,11 +73,11 @@ pub fn parse(s: &str) -> AppResult<Node> {
                 let n = stack.pop().ok_or_else(|| err("end"))?;
                 stack.last_mut().ok_or_else(|| err("end"))?.children.push(n);
             }
-            Event::Text(t) => stack.last_mut().ok_or_else(|| err("end"))?.text.push_str(&t.decode().map_err(err)?),
-            Event::CData(t) => stack.last_mut().ok_or_else(|| err("end"))?.text.push_str(&String::from_utf8_lossy(&t)),
+            Event::Text(t) => stack.last_mut().ok_or_else(|| err("end"))?.text.push_str(&t.xml10_content()),
+            Event::CData(t) => stack.last_mut().ok_or_else(|| err("end"))?.text.push_str(&t),
             // entities come as separate events: &amp; &#13; …
             Event::GeneralRef(g) => {
-                let name = g.decode().map_err(err)?.into_owned();
+                let name = g.xml10_content().into_owned();
                 let c = match name.as_str() {
                     "amp" => Some('&'),
                     "lt" => Some('<'),

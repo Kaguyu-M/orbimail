@@ -38,7 +38,7 @@ iana-time-zone = "0.1"
 url = "2"
 regex = "1"
 # local store and full-text search
-rusqlite = { version = "0.40", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 # mail: IMAP and SMTP over the system's TLS, MIME reading
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 native-tls = "0.2"
@@ -50,14 +50,14 @@ utf7-imap = "0.3"
 ammonia = "4"
 # calendars, contacts, feeds, AI, remote images
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "gzip"] }
-quick-xml = "0.38"
+quick-xml = "0.42"
 feed-rs = "2"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 rrule = "0.14"
 # OpenPGP
-pgp = "0.16"
-zip = { version = "4", default-features = false, features = ["deflate"] }
+pgp = "0.22"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

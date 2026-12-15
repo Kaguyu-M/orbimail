@@ -31,7 +31,7 @@
     "publisher": "Kaguyu-M",
     "homepage": "https://github.com/Kaguyu-M/orbimail",
     "copyright": "© 2026 Kaguyu-M — licence MIT",
-    "category": "Email",
+    "category": "Productivity",
     "shortDescription": "Client mail, agenda et contacts tout-en-un",
     "longDescription": "Orbimail réunit dans une seule fenêtre à onglets le courrier (IMAP, POP3, SMTP), les agendas et contacts (CalDAV, CardDAV), les tâches, les notes, les flux RSS et les messageries d'équipe, pour un usage professionnel et personnel.",
     "windows": { "nsis": { "installMode": "currentUser", "languages": ["French", "English"], "displayLanguageSelector": false } }

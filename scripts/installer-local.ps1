@@ -6,6 +6,10 @@ param([switch]$NoLaunch)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 if (-not (Test-Path node_modules)) { npm ci; if ($LASTEXITCODE) { exit 1 } }
+# compilation plus rapide que celle des versions publiées : seul ce qui a changé est recompilé
+$env:CARGO_PROFILE_RELEASE_LTO = "off"
+$env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"
+$env:CARGO_PROFILE_RELEASE_INCREMENTAL = "true"
 npm run tauri build -- --bundles nsis
 if ($LASTEXITCODE) { Write-Host "La construction a échoué." -ForegroundColor Red; exit 1 }
 $v = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version

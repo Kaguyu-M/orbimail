@@ -1,11 +1,18 @@
 # cargo audit (job "Audit des dépendances" of .github/workflows/checks.yml).
-# Every ignored advisory says why, and when to remove it.
+# Every ignored advisory says why, and when to remove it. All three come from `pgp` 0.22.1, its
+# latest version on 2026-12-15: look for a newer one before keeping them.
 
 [advisories]
 ignore = [
-  # rsa, Marvin attack (timing of RSA private-key operations), no fixed release for the version
-  # used by the `pgp` crate. Orbimail decrypts on the user's machine, when they open a message,
-  # and never answers the sender with the result: there is no decryption oracle to time.
-  # Remove when `pgp` moves to rsa >= 0.10.0.
+  # rsa 0.9, Marvin attack (timing of RSA private-key operations). Orbimail decrypts on the user's
+  # machine, when they open a message, and never answers the sender with the result: there is no
+  # decryption oracle to time. Remove when `pgp` moves to rsa >= 0.10.0.
   "RUSTSEC-2023-0071",
+  # crypto-bigint 0.5 (NIST and brainpool curves): secret-dependent timing, same reasoning as above.
+  # The keys Orbimail creates use Curve25519, which does not go through this crate.
+  # Remove when `pgp` moves to crypto-bigint >= 0.7.6.
+  "RUSTSEC-2026-0387",
+  # curve25519-dalek 4.1.3: only its AVX-512 backend, compiled by nightly Rust alone. Orbimail is
+  # built with the stable toolchain. Remove when `pgp` moves to curve25519-dalek >= 5.1.0.
+  "RUSTSEC-2026-0620",
 ]

@@ -2,14 +2,13 @@
 //! protected by a passphrase, itself kept in the system keyring.
 
 use ::pgp::composed::{
-    ArmorOptions, CleartextSignedMessage, Deserializable, KeyType, Message, MessageBuilder, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey,
-    StandaloneSignature, SubkeyParamsBuilder,
+    ArmorOptions, CleartextSignedMessage, Deserializable, DetachedSignature, EncryptionCaps, KeyType, Message, MessageBuilder, SecretKeyParamsBuilder,
+    SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder,
 };
 use ::pgp::crypto::ecc_curve::ECCCurve;
 use ::pgp::crypto::hash::HashAlgorithm;
 use ::pgp::crypto::sym::SymmetricKeyAlgorithm;
-use ::pgp::packet::{SignatureConfig, SignatureType, Subpacket, SubpacketData};
-use ::pgp::types::{KeyDetails, Password, PublicKeyTrait};
+use ::pgp::types::{KeyDetails, Password};
 use lettre::message::header::ContentType;
 use lettre::message::{MultiPart, SinglePart};
 use rand::rngs::OsRng;
@@ -63,7 +62,7 @@ fn armors(db: &Db, email: Option<&str>, secret: bool) -> AppResult<Vec<(String, 
 
 fn public_of(armor: &str) -> AppResult<SignedPublicKey> {
     if armor.contains("PRIVATE KEY BLOCK") {
-        Ok(SignedSecretKey::from_string(armor)?.0.signed_public_key())
+        Ok(SignedSecretKey::from_string(armor)?.0.to_public_key())
     } else {
         Ok(SignedPublicKey::from_string(armor)?.0)
     }
@@ -81,8 +80,8 @@ pub fn generate(db: &Db, name: &str, email: &str) -> AppResult<()> {
     let pass = uuid::Uuid::new_v4().to_string() + &uuid::Uuid::new_v4().to_string();
     let uid = if name.is_empty() { format!("<{email}>") } else { format!("{name} <{email}>") };
     let sub = SubkeyParamsBuilder::default()
-        .key_type(KeyType::ECDH(ECCCurve::Curve25519))
-        .can_encrypt(true)
+        .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
+        .can_encrypt(EncryptionCaps::All)
         .passphrase(Some(pass.clone()))
         .build()
         .map_err(crypto)?;
@@ -97,8 +96,7 @@ pub fn generate(db: &Db, name: &str, email: &str) -> AppResult<()> {
         .subkey(sub)
         .build()
         .map_err(crypto)?
-        .generate(OsRng)?
-        .sign(OsRng, &Password::from(pass.as_str()))?;
+        .generate(OsRng)?;
     let fpr = key.fingerprint().to_string();
     secrets::set_password(&format!("pgp-{fpr}"), &pass)?;
     store(db, &fpr, &uid, true, &key.to_armored_string(ArmorOptions::default())?, now())
@@ -111,18 +109,18 @@ pub fn import(db: &Db, text: &str, pass: &str) -> AppResult<usize> {
     for m in re.find_iter(text) {
         if m.as_str().contains("BEGIN PGP PRIVATE") {
             let k = SignedSecretKey::from_string(m.as_str())?.0;
-            k.verify()?;
+            k.verify_bindings()?;
             // the passphrase is tried before it is kept
             sign_detached(&k, pass, b"test").map_err(|_| AppError::Crypto(tr!("phrase de passe de la clé refusée", "passphrase of the key refused")))?;
             let uid = k.details.users.first().map(|u| String::from_utf8_lossy(u.id.id()).into_owned()).unwrap_or_default();
             let fpr = k.fingerprint().to_string();
             secrets::set_password(&format!("pgp-{fpr}"), pass)?;
-            store(db, &fpr, &uid, true, m.as_str(), k.primary_key.public_key().created_at().timestamp())?;
+            store(db, &fpr, &uid, true, m.as_str(), k.primary_key.public_key().created_at().as_secs().into())?;
         } else {
             let k = SignedPublicKey::from_string(m.as_str())?.0;
-            k.verify()?;
+            k.verify_bindings()?;
             let uid = k.details.users.first().map(|u| String::from_utf8_lossy(u.id.id()).into_owned()).unwrap_or_default();
-            store(db, &k.fingerprint().to_string(), &uid, false, m.as_str(), k.primary_key.created_at().timestamp())?;
+            store(db, &k.fingerprint().to_string(), &uid, false, m.as_str(), k.primary_key.created_at().as_secs().into())?;
         }
         n += 1;
     }
@@ -152,14 +150,8 @@ fn my_key(db: &Db, email: &str) -> AppResult<(SignedSecretKey, String)> {
 }
 
 fn sign_detached(k: &SignedSecretKey, pass: &str, data: &[u8]) -> AppResult<String> {
-    let mut c = SignatureConfig::from_key(OsRng, &k.primary_key, SignatureType::Binary)?;
-    c.hashed_subpackets = vec![
-        Subpacket::regular(SubpacketData::IssuerFingerprint(k.fingerprint()))?,
-        Subpacket::regular(SubpacketData::SignatureCreationTime(std::time::SystemTime::now().into()))?,
-    ];
-    c.unhashed_subpackets = vec![Subpacket::regular(SubpacketData::Issuer(k.key_id()))?];
-    let s = c.sign(&k.primary_key, &Password::from(pass), data)?;
-    Ok(StandaloneSignature::new(s).to_armored_string(ArmorOptions::default())?)
+    let s = DetachedSignature::sign_binary_data(OsRng, &k.primary_key, &Password::from(pass), HashAlgorithm::Sha256, data)?;
+    Ok(s.to_armored_string(ArmorOptions::default())?)
 }
 
 /// Line ends as the standard wants them for a signed part.
@@ -206,7 +198,7 @@ pub fn wrap(db: &Db, me: &str, to: &[String], encrypt: bool, sign: bool, body: V
     let mut b = MessageBuilder::from_bytes("", body).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
     for k in &keys {
         // the key meant for encryption is a subkey, nearly always
-        match k.public_subkeys.iter().find(|s| s.is_encryption_key()) {
+        match k.public_subkeys.iter().find(|s| s.algorithm().can_encrypt()) {
             Some(s) => b.encrypt_to_key(OsRng, &s)?,
             None => b.encrypt_to_key(OsRng, &k.primary_key)?,
         };
@@ -290,7 +282,7 @@ pub fn open(db: &Db, armor: &str) -> AppResult<Opened> {
 
 /// Checks a detached signature (multipart/signed). `data`: the raw signed part.
 pub fn verify(db: &Db, sig: &str, data: &[u8]) -> (bool, String) {
-    let Ok((s, _)) = StandaloneSignature::from_string(sig) else { return (false, unknown()) };
+    let Ok((s, _)) = DetachedSignature::from_string(sig) else { return (false, unknown()) };
     let full = crlf(data);
     // the line break before the boundary is not part of the signed text
     let cut = full.strip_suffix(b"\r\n").unwrap_or(&full);
