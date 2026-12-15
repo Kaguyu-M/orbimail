@@ -59,7 +59,7 @@ pub async fn secret_set(id: String, value: String) -> AppResult<()> {
 
 #[tauri::command]
 pub async fn secret_has(id: String) -> bool {
-    (id == ai::KEY_ID || id.starts_with("oauth-secret-")) && secrets::saved_password(&id).is_some()
+    (id == ai::KEY_ID || id.starts_with("oauth-secret-") || id.ends_with("#oauth")) && secrets::saved_password(&id).is_some()
 }
 
 // ---- accounts

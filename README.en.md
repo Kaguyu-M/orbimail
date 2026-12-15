@@ -1,0 +1,55 @@
+# Orbimail
+
+[Français](README.md) · **English**
+
+All-in-one mail client for Windows and Linux: mail, calendars, contacts, tasks, notes, RSS feeds and team messaging in a
+single window with tabs. An original application whose features are inspired by eM Client, Thunderbird and Betterbird, and
+whose look comes from [Orbiterm](https://github.com/Kaguyu-M/orbiterm).
+
+> Version 0.1: a first, still young version. Keep a copy of your messages on the server (IMAP).
+
+| Area | Features |
+|---|---|
+| Accounts | IMAP (instant delivery), POP3, SMTP; unlimited accounts; settings found from the address; password in the system keyring; aliases; **work / personal** profiles, each with its own quiet hours |
+| Mail | unified inbox, conversations, smart folders, favourites, tags, pins, notes on a message, **snooze**, **no-reply alert**, ignored conversations, “Undo” after archiving, moving or deleting, offline reading |
+| Search | full text and operators (`from:` `to:` `subject:` `in:` `tag:` `has:attachment` `is:unread` `after:7d` `larger:5M` `/expression/`, `-` to exclude) |
+| Writing | rich or plain text editor, signatures per account, templates, quick texts (word + Tab), **undo send**, **scheduled sending**, mail merge, read receipt, forgotten attachment warning |
+| Automation | rules on arrival, quick actions (Ctrl+1 to 9), command palette (Ctrl+K), editable shortcuts |
+| Privacy | remote images blocked, **trackers** spotted and named, warning when a link does not lead where it says, one-click unsubscribe, **OpenPGP** (signature, encryption) |
+| Calendar, tasks | CalDAV, local or online (ICS) calendars, day / week / month / list views, recurrence, reminders, invitations sent and received, quick add “Lunch tomorrow 12:30 @ Lyon” |
+| Contacts | CardDAV and local address books, mailing lists, duplicate merging, birthdays, vCard and CSV import |
+| Others | notes, all attachments in one view, RSS / Atom feeds, Teams / Slack / WhatsApp Web in tabs |
+| Assistant (optional) | summary, writing, correction, translation, task extraction, with your own key (Claude or an OpenAI compatible service, local ones included); MCP access for reading and drafts. Off by default |
+| Data | import and export (mbox, eml, ics, vcf, csv), automatic backup, restore |
+| Look | French and English, cream, brown, cyberpunk, dark grey and light grey themes |
+
+What is missing compared with eM Client, Thunderbird and Betterbird: [`docs/COMPARAISON.md`](docs/COMPARAISON.md) (in French).
+
+## Installing from source
+
+You need [Node.js](https://nodejs.org) 22 and stable [Rust](https://rustup.rs).
+
+```bash
+npm ci
+npm run installer            # Windows: builds, installs for the user, starts
+npx tauri build              # Linux: .deb and .rpm in src-tauri/target/release/bundle
+```
+
+`npm run installer` can be run again after each change: accounts, messages and settings are kept.
+
+## Connecting an account
+
+- **Most providers**: address and password are enough.
+- **Gmail, iCloud, Yahoo**: create an *app password* (Orbimail gives the link).
+- **Outlook.com, Microsoft 365**: Microsoft only accepts signing in with the browser, from a registered application. Create a
+  free identifier on [entra.microsoft.com](https://entra.microsoft.com) (“public client” type), then paste it in Settings → Advanced.
+  Exchange (EWS, Graph) is not supported: the account must allow IMAP and SMTP.
+
+## Security
+
+Passwords and keys: only in the system keyring (Windows Credential Manager, Secret Service on Linux). Messages kept offline
+are in an **unencrypted** file of your profile: encrypt the disk (BitLocker, LUKS) if the computer can be stolen.
+
+## Licence
+
+MIT. See [`LICENSE`](LICENSE).

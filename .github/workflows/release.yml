@@ -1,0 +1,126 @@
+# Publication d'une version : pousser une étiquette `vX.Y.Z` (identique à la version de package.json).
+# 0. lance les vérifications (checks.yml) : rien n'est publié si un test échoue
+# 1. compile l'installateur Windows (+ version portable), le .deb et le .rpm
+# 2. crée la Release GitHub avec ces fichiers et leurs sommes de contrôle
+name: Publication
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Étiquette existante à republier (ex. v0.1.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publication
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  checks:
+    name: Vérifications
+    uses: ./.github/workflows/checks.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+
+  build:
+    name: Compilation ${{ matrix.name }}
+    needs: checks
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            bundles: nsis
+          - name: Linux
+            os: ubuntu-24.04
+            bundles: deb,rpm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Version cohérente avec l'étiquette
+        shell: bash
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          [ "v$v" = "$TAG" ] || { echo "package.json est en $v mais l'étiquette est $TAG"; exit 1; }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Dépendances Linux
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev \
+            librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev libssl-dev pkg-config patchelf rpm file
+
+      - run: npm ci
+
+      - run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Rassembler les fichiers
+        shell: bash
+        run: |
+          mkdir dist
+          b=src-tauri/target/release/bundle
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp $b/nsis/*-setup.exe dist/
+            7z a -tzip "dist/Orbimail_${TAG#v}_x64_portable.zip" ./src-tauri/target/release/orbimail.exe
+          else
+            cp $b/deb/*.deb $b/rpm/*.rpm dist/
+          fi
+          ls -la dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paquets-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Release GitHub
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: paquets-*
+          merge-multiple: true
+
+      - name: Sommes de contrôle
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Créer ou mettre à jour la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Orbimail ${TAG#v}" --generate-notes --verify-tag
+          fi

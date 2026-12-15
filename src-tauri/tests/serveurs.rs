@@ -277,7 +277,7 @@ async fn wrong_password_and_pop3() {
     a.kind = "pop3".into();
     a.in_port = 1110;
     let p = pop3::check(&a).await;
-    let (_d, db) = (tempfile::tempdir().unwrap(), ());
+    let _d = tempfile::tempdir().unwrap();
     let store = Db::open(_d.path()).unwrap();
     store.account_save(&a).unwrap();
     let n = pop3::sync(&store, &a).await;
@@ -291,7 +291,6 @@ async fn wrong_password_and_pop3() {
     println!("pop3: {total} messages");
     assert!(total > 0);
     assert!(again.unwrap().is_empty());
-    let _ = db;
 }
 
 #[tokio::test(flavor = "multi_thread")]

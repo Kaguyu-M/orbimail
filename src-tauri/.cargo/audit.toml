@@ -1,0 +1,11 @@
+# cargo audit (job "Audit des dépendances" of .github/workflows/checks.yml).
+# Every ignored advisory says why, and when to remove it.
+
+[advisories]
+ignore = [
+  # rsa, Marvin attack (timing of RSA private-key operations), no fixed release for the version
+  # used by the `pgp` crate. Orbimail decrypts on the user's machine, when they open a message,
+  # and never answers the sender with the result: there is no decryption oracle to time.
+  # Remove when `pgp` moves to rsa >= 0.10.0.
+  "RUSTSEC-2023-0071",
+]
