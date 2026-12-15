@@ -263,6 +263,22 @@ async fn mail_from_end_to_end() {
     assert!(pim::events(paul.s(), start - 10, start + 10).await.unwrap().is_empty());
 }
 
+/// A message that arrives after the first synchronisation, before IDLE is listening.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn mail_before_idle() {
+    let marie = client("marie", |_| {});
+    let paul = client("paul", |_| {});
+    let t = Instant::now();
+    until("inboxes", 15, || [&marie, &paul].iter().all(|c| c.e.db.folder_role(&c.acc.id, "sent").unwrap().is_some()).then_some(())).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let s = uniq("Avant la surveillance");
+    marie.e.queue(&marie.draft("paul@test.lan", &s), 0).unwrap();
+    until("delivered", 10, || marie.e.outbox().unwrap().is_empty().then_some(())).await;
+    assert!(t.elapsed() < Duration::from_secs(18), "too late to test anything");
+    paul.wait("inbox", &s).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn wrong_password_and_pop3() {

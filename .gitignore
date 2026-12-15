@@ -12,3 +12,7 @@ vite.config.ts.timestamp-*
 # deliverables (binaries)
 livrables/
 
+
+# npm run essais
+/essais-resultats/
+/.essais.json

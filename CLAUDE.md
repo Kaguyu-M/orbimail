@@ -25,6 +25,10 @@ npm run installer                 # Windows : construit, installe et lance, sans
 - Serveurs d'essai (Debian sous WSL) : `scripts/serveurs-test/lancer.sh` (IMAP 1143, POP3 1110, SMTP 1025, DAV 5232, comptes
   `marie@test.lan` et `paul@test.lan`) ; il remet les boîtes à zéro. `courriers.py` y dépose des messages d'exemple.
   Puis `ORBIMAIL_TEST_HOST=localhost cargo test --test serveurs -- --ignored --test-threads=1`.
+- Essais complets, à lancer avant d'installer ou de publier : `npm run essais` (code, vrais protocoles, parcours dans une copie
+  isolée sous Windows), `npm run essais -- linux` (vrai paquet .deb sur les VM de test), `npm run essais -- tout`. Résultats et
+  captures dans `essais-resultats/`. Parcours : `scripts/essais/parcours.mjs`, à compléter avec chaque nouvelle fonction.
+  Les VM sont dans `.essais.json` (non publié), leur mot de passe dans la variable `ORBIMAIL_VM_PW`, jamais dans un fichier.
 - Recherche des serveurs d'une adresse : `discover.rs` ; essai réel (DNS, OVH) : `cargo test --lib hosted_at_ovh -- --ignored`.
 - Essais de l'interface : `ORBIMAIL_CONFIG_DIR` et `WEBVIEW2_USER_DATA_FOLDER` (dossiers jetables), `ORBIMAIL_LOG=info`. Retirer les comptes d'essai ensuite
   (leurs mots de passe sont dans le trousseau).

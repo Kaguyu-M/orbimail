@@ -388,6 +388,7 @@ impl Engine {
     }
 
     async fn watch_inbox(self: Arc<Self>, a: Account, wake: Arc<Notify>, wanted: Arc<Mutex<Vec<i64>>>) {
+        let mut seen = None;
         loop {
             // the first synchronisation creates the INBOX and checks the password
             tokio::time::sleep(Duration::from_secs(20)).await;
@@ -398,7 +399,7 @@ impl Engine {
                     tokio::time::sleep(Duration::from_secs(3600)).await;
                 }
                 loop {
-                    let (back, news) = imap::idle(s).await?;
+                    let (back, news) = imap::idle(s, &mut seen).await?;
                     s = back;
                     if news {
                         wanted.lock().unwrap_or_else(|e| e.into_inner()).push(inbox.id);

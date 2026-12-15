@@ -377,9 +377,17 @@ pub async fn run_op(s: &mut Session, op: &Value, data: Option<&[u8]>) -> AppResu
     Ok(())
 }
 
+/// What the INBOX looked like (messages, next id) the last time it was watched.
+pub type Seen = Option<(u32, Option<u32>)>;
+
 /// Waits for news of the INBOX (IDLE), at most 25 minutes. Gives the session back.
-pub async fn idle(mut s: Session) -> AppResult<(Session, bool)> {
-    s.select("INBOX").await?;
+/// IDLE only tells what happens while it runs: a change since `seen` is news too.
+pub async fn idle(mut s: Session, seen: &mut Seen) -> AppResult<(Session, bool)> {
+    let m = s.select("INBOX").await?;
+    let now = Some((m.exists, m.uid_next));
+    if std::mem::replace(seen, now) != now {
+        return Ok((s, true));
+    }
     let mut h = s.idle();
     h.init().await?;
     let (fut, _stop) = h.wait_with_timeout(Duration::from_secs(25 * 60));

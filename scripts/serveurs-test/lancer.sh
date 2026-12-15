@@ -103,7 +103,11 @@ filesystem_folder = $D/dav
 C
 setsid nohup radicale -C $D/radicale.conf > $D/radicale.log 2>&1 &
 echo $! > $D/radicale.pid
-sleep 2
+# attend que tout réponde (jusqu'à 30 s sur une machine occupée)
+for p in 1143 1110 1025 2400 5232; do
+  for i in $(seq 1 150); do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null && break; sleep 0.2; done
+  (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null || { echo "le serveur du port $p ne démarre pas"; exit 1; }
+done
 A="http://marie%40test.lan:secret@127.0.0.1:5232/marie%40test.lan"
 curl -s -o /dev/null -w "agenda %{http_code}\n" -X MKCOL "$A/agenda/" -d '<?xml version="1.0"?><mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><set><prop><resourcetype><collection/><C:calendar/></resourcetype><displayname>Bureau</displayname><C:supported-calendar-component-set><C:comp name="VEVENT"/><C:comp name="VTODO"/></C:supported-calendar-component-set></prop></set></mkcol>'
 curl -s -o /dev/null -w "carnet %{http_code}\n" -X MKCOL "$A/carnet/" -d '<?xml version="1.0"?><mkcol xmlns="DAV:" xmlns:R="urn:ietf:params:xml:ns:carddav"><set><prop><resourcetype><collection/><R:addressbook/></resourcetype><displayname>Clients</displayname></prop></set></mkcol>'

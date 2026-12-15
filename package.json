@@ -12,6 +12,7 @@
     "i18n": "node scripts/i18n-check.mjs",
     "test": "vitest run",
     "tauri": "tauri",
+    "essais": "node scripts/essais/essais.mjs",
     "installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/installer-local.ps1"
   },
   "license": "MIT",

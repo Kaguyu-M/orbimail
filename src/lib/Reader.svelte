@@ -336,7 +336,7 @@
   .who { display: flex; gap: 10px; padding: 8px 16px; border-top: 1px solid var(--row-border); user-select: text; }
   .av { width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #fff; background: hsl(var(--h) 32% 44%); user-select: none; }
   .names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .ad { margin-left: 5px; }
+  .names > div:first-child { display: flex; flex-wrap: wrap; column-gap: 6px; }
   .to { font-size: 12px; }
   .dt { font-size: 12px; white-space: nowrap; }
   .lk { border: none; background: none; padding: 0; color: inherit; }
