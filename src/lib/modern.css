@@ -40,6 +40,10 @@
   --backdrop: rgba(31, 31, 43, 0.32);
   --pane-head: #f5f5f9;
   --pane-head-on: #ece8fd;
+  --log-bg: #26262f;
+  --log-text: #f4f4f8;
+  --log-time: #b9a4ff;
+  --terms-bg: #26262f;
   color-scheme: light;
 }
 :root[data-skin="modern"][data-theme="dark"] {
@@ -79,6 +83,8 @@
   --backdrop: rgba(0, 0, 0, 0.55);
   --pane-head: #17171d;
   --pane-head-on: #352d57;
+  --log-bg: #343441;
+  --terms-bg: #343441;
   color-scheme: dark;
 }
 
