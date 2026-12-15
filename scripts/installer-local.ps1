@@ -16,8 +16,14 @@ $v = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
 $setup = "src-tauri\target\release\bundle\nsis\Orbimail_${v}_x64-setup.exe"
 $exe = "$env:LOCALAPPDATA\Orbimail\orbimail.exe"
 # une version installée qui tourne empêcherait de remplacer le programme
-Get-Process orbimail -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process
-$p = Start-Process $setup -ArgumentList "/S" -Wait -PassThru
+$old = Get-Process orbimail -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
+if ($old) { $old | Stop-Process; $old | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue }
+# Windows libère le fichier un peu après la fin du programme : l'installateur abandonne (code 2) s'il passe trop tôt
+foreach ($i in 1..4) {
+  $p = Start-Process $setup -ArgumentList "/S" -Wait -PassThru
+  if (-not $p.ExitCode) { break }
+  Start-Sleep 3
+}
 if ($p.ExitCode -or -not (Test-Path $exe)) { Write-Host "L'installation a échoué (code $($p.ExitCode))." -ForegroundColor Red; exit 1 }
 Write-Host "Orbimail $v installé : $exe" -ForegroundColor Green
 if (-not $NoLaunch) { Start-Process $exe }
