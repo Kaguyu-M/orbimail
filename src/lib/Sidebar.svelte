@@ -106,7 +106,7 @@
 <div class="sidebar">
   <div class="vtabs">
     {#each TABS as t (t.id)}
-      <button class="vtab" class:on={app.side === t.id && app.prefs.sidebar} onclick={() => tab(t.id)}><Icon name={t.icon} size={15} /> {t.label()}</button>
+      <button class="vtab" class:on={app.side === t.id && app.prefs.sidebar} onclick={() => tab(t.id)}><span><Icon name={t.icon} size={15} /> {t.label()}</span></button>
     {/each}
   </div>
   {#if app.prefs.sidebar}
@@ -186,10 +186,12 @@
 <style>
   .sidebar { display: flex; min-height: 0; height: 100%; background: var(--panel); }
   .vtabs { display: flex; flex-direction: column; width: 24px; background: var(--chrome); border-right: 1px solid var(--chrome-border); padding-top: 2px; }
-  .vtab { writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; gap: 6px; padding: 10px 0; margin: 1px 0; border: 1px solid transparent; border-radius: 0; background: none; color: var(--text); font-size: 12px; width: 23px; }
+  /* on a span: WebKitGTK ignores the vertical writing mode of a button */
+  .vtab span { writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .vtab { display: flex; justify-content: center; padding: 10px 0; margin: 1px 0; border: 1px solid transparent; border-radius: 0; background: none; color: var(--text); font-size: 12px; width: 23px; }
   .vtab :global(svg) { transform: rotate(90deg); }
   .vtab:hover { background: var(--hover); }
-  .vtab.on { background: var(--panel); border-color: var(--chrome-border); border-left-color: var(--panel); font-weight: 600; box-shadow: inset -3px 0 0 var(--accent); }
+  .vtab.on { background: var(--panel); border-color: var(--chrome-border); border-right-color: var(--panel); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
   .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .mini { display: flex; align-items: center; gap: 1px; padding: 3px 4px; border-bottom: 1px solid var(--chrome-border); }
   .mini button { padding: 2px 3px; border: 1px solid transparent; border-radius: 2px; background: none; display: flex; }

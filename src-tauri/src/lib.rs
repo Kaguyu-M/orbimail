@@ -140,6 +140,8 @@ pub fn run() {
             transfer::apply_restore(&dir)?;
             // opened attachments of the last run
             let _ = std::fs::remove_dir_all(std::env::temp_dir().join("orbimail"));
+            // the tags and calendars of the first start take the language of the system
+            i18n::set_lang(if sys_locale::get_locale().is_none_or(|l| l.to_lowercase().starts_with("fr")) { "fr" } else { "en" });
             let db = Arc::new(db::Db::open(&dir)?);
             if let Some(l) = db.pref("lang").as_str() {
                 i18n::set_lang(l);

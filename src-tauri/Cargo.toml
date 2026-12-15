@@ -58,6 +58,7 @@ rrule = "0.14"
 # OpenPGP
 pgp = "0.22"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+sys-locale = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
