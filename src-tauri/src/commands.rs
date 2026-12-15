@@ -15,7 +15,7 @@ use crate::db::{Db, now};
 use crate::engine::{Action, Engine};
 use crate::error::{AppError, AppResult};
 use crate::model::*;
-use crate::{ai, clean, dav, feeds, imap, mime, net, oauth, pgp, pop3, reader, secrets, transfer};
+use crate::{clean, dav, feeds, imap, mime, oauth, pgp, pop3, reader, secrets, transfer};
 
 pub type Eng<'a> = State<'a, Arc<Engine>>;
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -36,7 +36,6 @@ pub async fn boot(e: Eng<'_>) -> AppResult<Value> {
         "statuses": e.statuses(),
         "version": env!("CARGO_PKG_VERSION"),
         "dir": e.db.dir,
-        "exe": std::env::current_exe().unwrap_or_default(),
         "args": std::env::args().skip(1).collect::<Vec<_>>(),
     }))
 }
@@ -48,10 +47,10 @@ pub async fn prefs_save(e: Eng<'_>, prefs: Value) -> AppResult<()> {
     Ok(())
 }
 
-/// Secrets that are not those of an account: AI key, OAuth application secrets.
+/// Secrets that are not those of an account: OAuth application secrets.
 #[tauri::command]
 pub async fn secret_set(id: String, value: String) -> AppResult<()> {
-    if id != ai::KEY_ID && !id.starts_with("oauth-secret-") {
+    if !id.starts_with("oauth-secret-") {
         return Err(AppError::Config(id));
     }
     if value.is_empty() { secrets::delete_password(&id) } else { secrets::set_password(&id, &value) }
@@ -59,14 +58,14 @@ pub async fn secret_set(id: String, value: String) -> AppResult<()> {
 
 #[tauri::command]
 pub async fn secret_has(id: String) -> bool {
-    (id == ai::KEY_ID || id.starts_with("oauth-secret-") || id.ends_with("#oauth")) && secrets::saved_password(&id).is_some()
+    (id.starts_with("oauth-secret-") || id.ends_with("#oauth")) && secrets::saved_password(&id).is_some()
 }
 
 // ---- accounts
 
 #[tauri::command]
-pub async fn account_discover(email: String) -> AppResult<Account> {
-    net::discover(&email).await
+pub async fn account_discover(email: String, password: String) -> AppResult<Account> {
+    crate::discover::discover(&email, &password).await
 }
 
 /// Tries the incoming then the outgoing server with the password just typed.
@@ -779,21 +778,7 @@ pub async fn feed_add(e: Eng<'_>, url: String) -> AppResult<i64> {
     Ok(id)
 }
 
-// ---- AI, OpenPGP
-
-#[tauri::command]
-pub async fn ai_run(e: Eng<'_>, task: String, arg: String, text: String, thread: Option<i64>) -> AppResult<String> {
-    let mut t = text;
-    if let Some(id) = thread {
-        for m in e.db.thread(id)? {
-            e.raw(m.id).await?;
-            let r = reader::read(&e.db, m.id, false).await?;
-            let body = if r.text.trim().is_empty() { mime::html_to_text(&r.html) } else { r.text };
-            t.push_str(&format!("\n--- {} | {} | {}\n{body}\n", m.from.display(), chrono::DateTime::from_timestamp(m.date, 0).unwrap_or_default().format("%Y-%m-%d %H:%M"), m.subject));
-        }
-    }
-    ai::run(&e.db, &task, &arg, &t).await
-}
+// ---- OpenPGP
 
 #[tauri::command]
 pub async fn pgp_list(e: Eng<'_>) -> AppResult<Vec<pgp::KeyInfo>> {

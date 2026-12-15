@@ -6,7 +6,7 @@ import { tr } from "./i18n.svelte";
 export type ActionId =
   | "compose" | "reply" | "replyAll" | "forward" | "archive" | "delete" | "junk" | "read" | "star" | "snooze" | "tag" | "move" | "pin"
   | "next" | "prev" | "open" | "sync" | "search" | "palette" | "send" | "sendLater" | "closeTab" | "nextTab" | "prevTab"
-  | "mail" | "calendar" | "contacts" | "tasks" | "newEvent" | "newTask" | "newContact" | "print" | "sidebar" | "fullscreen" | "settings" | "source" | "summary";
+  | "mail" | "calendar" | "contacts" | "tasks" | "newEvent" | "newTask" | "newContact" | "print" | "sidebar" | "fullscreen" | "settings" | "source";
 
 export interface ActionDef {
   id: ActionId;
@@ -46,7 +46,6 @@ export const ACTIONS: ActionDef[] = [
   { id: "newTask", get label() { return tr("Nouvelle tâche"); }, keys: ["Ctrl+Shift+KeyT"] },
   { id: "newContact", get label() { return tr("Nouveau contact"); }, keys: ["Ctrl+Shift+KeyC"] },
   { id: "print", get label() { return tr("Imprimer"); }, keys: ["Ctrl+KeyP"] },
-  { id: "summary", get label() { return tr("Résumer avec l'IA"); }, keys: ["Ctrl+Shift+KeyS"] },
   { id: "source", get label() { return tr("Source du message"); }, keys: ["Ctrl+Shift+KeyU"] },
   { id: "sidebar", get label() { return tr("Barre latérale"); }, keys: ["Ctrl+KeyB"] },
   { id: "settings", get label() { return tr("Paramètres"); }, keys: ["Ctrl+Comma"] },

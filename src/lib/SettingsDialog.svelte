@@ -12,19 +12,17 @@
 
   const TABS: [string, () => string, string][] = [
     ["general", () => tr("Général"), "settings"], ["accounts", () => tr("Comptes"), "mail"], ["read", () => tr("Lecture"), "mail_open"], ["write", () => tr("Rédaction"), "compose"], ["signatures", () => tr("Signatures"), "sign"], ["texts", () => tr("Modèles"), "draft"],
-    ["rules", () => tr("Règles"), "rule"], ["quick", () => tr("Actions"), "bolt"], ["calendar", () => tr("Agenda"), "calendar"], ["ai", () => tr("Assistant"), "ai"], ["security", () => tr("Sécurité"), "shield"], ["keys", () => tr("Raccourcis"), "keyboard"], ["advanced", () => tr("Avancé"), "tools"],
+    ["rules", () => tr("Règles"), "rule"], ["quick", () => tr("Actions"), "bolt"], ["calendar", () => tr("Agenda"), "calendar"], ["security", () => tr("Sécurité"), "shield"], ["keys", () => tr("Raccourcis"), "keyboard"], ["advanced", () => tr("Avancé"), "tools"],
   ];
   const p = app.prefs;
   const save = app.savePrefs;
   const at = $derived(app.settings || "general");
   let auto = $state(false);
-  let hasKey = $state(false);
   let secret = $state("");
   let keys: KeyInfo[] = $state([]);
   let texts: "template" | "quicktext" = $state("template");
   $effect(() => {
     if (at === "general") api.autostart().then((x) => (auto = x), () => {});
-    if (at === "ai") api.secretHas("ai-key").then((x) => (hasKey = x), () => {});
     if (at === "security") api.pgpList().then((x) => (keys = x), () => {});
   });
   async function lang(v: string) {
@@ -51,7 +49,6 @@
   async function saveSecret(id: string, value: string) {
     if (await app.run(async () => (await api.secretSet(id, value.trim()), true))) {
       secret = "";
-      hasKey = !!value.trim();
       app.toast(value.trim() ? tr("Clé enregistrée dans le trousseau.") : tr("Clé effacée."));
     }
   }
@@ -90,7 +87,7 @@
 
 <svelte:window onkeydowncapture={caught} />
 
-{#snippet chk(k: "threaded" | "groups" | "darkMail" | "confirmDelete" | "plain" | "spell" | "attachWarn" | "signReply" | "close_to_tray" | "mcp", text: string)}
+{#snippet chk(k: "threaded" | "groups" | "darkMail" | "confirmDelete" | "plain" | "spell" | "attachWarn" | "signReply" | "close_to_tray", text: string)}
   <label class="chk"><input type="checkbox" bind:checked={p[k]} onchange={save} /> {text}</label>
 {/snippet}
 
@@ -149,20 +146,6 @@
         <div class="row"><span>{tr("Heures de travail")}</span><input class="num" type="number" min="0" max="23" bind:value={p.workFrom} onchange={save} /> – <input class="num" type="number" min="1" max="24" bind:value={p.workTo} onchange={save} /></div>
         <div class="row"><span>{tr("Rappel par défaut")}</span><select bind:value={p.reminder} onchange={save}><option value={-1}>{tr("Aucun rappel")}</option>{#each [0, 5, 10, 15, 30, 60, 1440] as m (m)}<option value={m}>{m ? tr("{n} minutes avant", { n: m }) : tr("À l'heure")}</option>{/each}</select></div>
       </fieldset>
-    {:else if at === "ai"}
-      <fieldset><legend>{tr("Assistant")}</legend>
-        <p class="muted">{tr("Résumer, rédiger, corriger, traduire, trouver les tâches. Rien n'est envoyé au service sans une action de votre part ; seul le message concerné l'est alors.")}</p>
-        <div class="row"><span>{tr("Service")}</span><select bind:value={p.ai_provider} onchange={save}><option value="">{tr("Désactivé")}</option><option value="anthropic">Claude (Anthropic)</option><option value="openai">{tr("Autre, compatible OpenAI (Mistral, Ollama…)")}</option></select></div>
-        {#if p.ai_provider}
-          {#if p.ai_provider !== "anthropic"}<div class="row"><span>{tr("Adresse")}</span><input bind:value={p.ai_url} onchange={save} placeholder="http://localhost:11434/v1" /></div>{/if}
-          <div class="row"><span>{tr("Modèle")}</span><input bind:value={p.ai_model} onchange={save} placeholder={p.ai_provider === "anthropic" ? "claude-opus-5-5" : "mistral-small-latest"} /></div>
-          <div class="row"><span>{tr("Clé d'API")}</span><input type="password" bind:value={secret} autocomplete="off" placeholder={hasKey ? tr("(enregistrée dans le trousseau)") : ""} /><button disabled={!secret.trim()} onclick={() => saveSecret("ai-key", secret)}>{tr("Enregistrer")}</button>{#if hasKey}<button onclick={() => saveSecret("ai-key", "")}>{tr("Effacer")}</button>{/if}</div>
-        {/if}
-      </fieldset>
-      <fieldset><legend>{tr("Accès pour un assistant externe (MCP)")}</legend>
-        {@render chk("mcp", tr("Autoriser un assistant installé sur ce PC à lire le courrier et préparer des brouillons"))}
-        {#if p.mcp}<p class="muted">{tr("Commande à déclarer dans l'assistant (il ne peut ni envoyer ni supprimer) :")}</p><code>"{app.exe}" --mcp</code>{/if}
-      </fieldset>
     {:else if at === "security"}
       <fieldset><legend>{tr("Clés OpenPGP")}</legend>
         {#each keys as k (k.fpr)}
@@ -209,7 +192,7 @@
   .acc > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .acc i { width: 5px; height: 28px; border-radius: 2px; }
   .bad { color: var(--danger); font-size: 12px; }
-  .mono, code { font-family: var(--mono); font-size: 11.5px; user-select: text; overflow-wrap: anywhere; }
+  .mono { font-family: var(--mono); font-size: 11.5px; user-select: text; overflow-wrap: anywhere; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
   .chips span { background: var(--selected); border-radius: 9px; padding: 1px 2px 1px 8px; font-size: 12px; }
   .chips button { border: none; background: none; padding: 0 5px; }

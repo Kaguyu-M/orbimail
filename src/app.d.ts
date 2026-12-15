@@ -5,6 +5,5 @@ declare module "svelte/elements" {
     "onorbimail-send"?: () => void;
     "onorbimail-later"?: () => void;
     "onorbimail-print"?: () => void;
-    "onorbimail-summary"?: () => void;
   }
 }

@@ -3,8 +3,11 @@ import { tr } from "./i18n.svelte";
 import type { LangPref } from "./i18n.svelte";
 import type { KeyMap } from "./shortcuts";
 
-export type UiTheme = "system" | "light" | "dark" | "graphite" | "graphite-light" | "cyber" | "ascii";
+export type UiTheme = "modern" | "modern-light" | "modern-dark" | "system" | "light" | "dark" | "graphite" | "graphite-light" | "cyber" | "ascii";
 export const UI_THEMES: { id: UiTheme; label: string }[] = [
+  { id: "modern", get label() { return tr("Moderne"); } },
+  { id: "modern-light", get label() { return tr("Moderne clair"); } },
+  { id: "modern-dark", get label() { return tr("Moderne sombre"); } },
   { id: "system", get label() { return tr("Système"); } },
   { id: "light", get label() { return tr("Crème"); } },
   { id: "dark", get label() { return tr("Brun"); } },
@@ -64,10 +67,6 @@ export const DEFAULTS = {
   reminder: 15,
   close_to_tray: false,
   backup_days: 1,
-  mcp: false,
-  ai_provider: "",
-  ai_model: "",
-  ai_url: "",
   oauth_google_id: "",
   oauth_microsoft_id: "",
   keys: {} as KeyMap,

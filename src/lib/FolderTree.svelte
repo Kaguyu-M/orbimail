@@ -64,10 +64,7 @@
     const n = await app.askText(tr("Nouveau dossier"), tr("Nom"));
     if (n?.trim()) app.run(() => api.folderCreate(account, parent, n.trim()));
   }
-  export async function addFeed() {
-    const u = await app.askText(tr("S'abonner à un flux"), tr("Adresse du site ou du flux (RSS, Atom)"), "https://");
-    if (u?.trim() && (await app.run(() => api.feedAdd(u.trim()))) !== undefined) app.accounts = (await api.boot()).accounts;
-  }
+  const addFeed = () => app.addFeed();
   function folderMenu(f: Folder, label: string): MenuItem[] {
     const rss = app.account(f.account_id)?.kind === "rss";
     const own = !f.role || rss;

@@ -10,6 +10,9 @@ Fonctionnalités : `README.md` ; écarts avec les autres clients : `docs/COMPARA
   `src/lib/i18n-en.ts` ; côté Rust `tr!("français", "English")`. `npm run i18n` doit afficher 0 problème.
 - `README.md` et `README.en.md` changent ensemble.
 - Commits : auteur `Kaguyu-M <213601983+Kaguyu-M@users.noreply.github.com>`, jamais une autre adresse.
+- Style « Moderne » : couleurs et formes dans `src/lib/modern.css`, icônes dans `icons-line.ts`, différences de disposition sous
+  `theme.modern` (colonne d'icônes, pas de barre d'outils). Vérifier chaque écran dans un thème classique **et** dans Moderne.
+- Pas d'assistant IA pour l'instant (décision de l'utilisateur).
 - Ne pas modifier les thèmes crème et brun. Paquets : pas d'AppImage.
 
 ## Commandes
@@ -22,7 +25,8 @@ npm run installer                 # Windows : construit, installe et lance, sans
 - Serveurs d'essai (Debian sous WSL) : `scripts/serveurs-test/lancer.sh` (IMAP 1143, POP3 1110, SMTP 1025, DAV 5232, comptes
   `marie@test.lan` et `paul@test.lan`) ; il remet les boîtes à zéro. `courriers.py` y dépose des messages d'exemple.
   Puis `ORBIMAIL_TEST_HOST=localhost cargo test --test serveurs -- --ignored --test-threads=1`.
-- Essais de l'interface : `ORBIMAIL_CONFIG_DIR` (dossier jetable), `ORBIMAIL_LOG=info`. Retirer les comptes d'essai ensuite
+- Recherche des serveurs d'une adresse : `discover.rs` ; essai réel (DNS, OVH) : `cargo test --lib hosted_at_ovh -- --ignored`.
+- Essais de l'interface : `ORBIMAIL_CONFIG_DIR` et `WEBVIEW2_USER_DATA_FOLDER` (dossiers jetables), `ORBIMAIL_LOG=info`. Retirer les comptes d'essai ensuite
   (leurs mots de passe sont dans le trousseau).
 - Supprimer `src-tauri/target/debug` après un gros chantier.
 

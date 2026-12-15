@@ -3,18 +3,17 @@
 // first: its tr! macro is used by every module declared after it
 #[macro_use]
 pub mod i18n;
-pub mod ai;
 pub mod browser;
 pub mod clean;
 pub mod commands;
 pub mod dav;
 pub mod db;
+pub mod discover;
 pub mod engine;
 pub mod error;
 pub mod feeds;
 pub mod ical;
 pub mod imap;
-pub mod mcp;
 pub mod mime;
 pub mod model;
 pub mod net;
@@ -111,13 +110,6 @@ pub fn run() {
         let _ = env_logger::Builder::new().parse_filters(&filter).try_init();
     }
     let dir = data_dir();
-    if std::env::args().nth(1).as_deref() == Some("--mcp") {
-        match db::Db::open(&dir) {
-            Ok(d) => mcp::serve(&d),
-            Err(e) => eprintln!("{e}"),
-        }
-        return;
-    }
     // SAFETY: before any other thread exists. WebKitGTK's DMA-BUF renderer kills the window in
     // many virtual machines and with NVIDIA's driver; the user can still set the variable.
     #[cfg(target_os = "linux")]
@@ -231,7 +223,6 @@ pub fn run() {
             commands::lib_save,
             commands::lib_delete,
             commands::feed_add,
-            commands::ai_run,
             commands::pgp_list,
             commands::pgp_generate,
             commands::pgp_import,

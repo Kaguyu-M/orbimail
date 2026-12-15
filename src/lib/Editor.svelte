@@ -53,38 +53,17 @@ ${plain ? "*{font-family:Consolas,'DejaVu Sans Mono',monospace!important;font-si
     changed();
   }
   /** What the user typed: up to the signature or the quoted message. */
-  function own(): Range | null {
+  export function ownText(): string {
     const d = doc();
-    if (!d) return null;
+    if (!d) return "";
     const r = d.createRange();
     r.selectNodeContents(d.body);
     const end = d.body.querySelector(".orbi-sign, .orbi-quote");
     if (end) r.setEndBefore(end);
-    return r;
-  }
-  export function ownText(selection = true): string {
-    const s = doc()?.getSelection();
-    if (selection && s && !s.isCollapsed) return s.toString();
-    const r = own();
-    if (!r) return "";
     const box = document.createElement("div");
     box.append(r.cloneContents());
     box.querySelectorAll("br,p,div,li").forEach((x) => x.after("\n"));
     return (box.textContent ?? "").trim();
-  }
-  export function replaceText(text: string) {
-    const d = doc();
-    const s = d?.getSelection();
-    if (!d || !s) return;
-    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const h = text.trim().split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-    if (s.isCollapsed || !d.body.contains(s.anchorNode)) {
-      const r = own();
-      if (!r) return;
-      s.removeAllRanges();
-      s.addRange(r);
-    }
-    insert(h);
   }
   function changed() {
     const d = doc();

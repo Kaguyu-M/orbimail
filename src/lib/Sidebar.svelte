@@ -1,17 +1,21 @@
 <script lang="ts">
   // Vertical tabs, as in Orbiterm: mail, calendar, contacts, tools. A click on the open one folds the panel.
-  import { api, type Cal } from "./api";
+  import { api, emptyContact, type Cal } from "./api";
   import { app, type Side } from "./app.svelte";
   import { calendar } from "./calendar.svelte";
   import { book, nameOf } from "./contacts.svelte";
   import FolderTree from "./FolderTree.svelte";
   import { locale, tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import Logo from "./Logo.svelte";
   import { COLORS } from "./mail.svelte";
+  import { theme } from "./theme.svelte";
+  import type { ToolButton } from "./Toolbar.svelte";
   import { addDays, midnight, sameDay, weekNumber, weekStart } from "./when";
 
+  /** buttons at the foot of the icon rail ("Moderne" theme, which has no toolbar) */
+  let { tools }: { tools: ToolButton[] } = $props();
   let filter = $state("");
-  let tree: FolderTree | undefined = $state();
   const TABS: { id: Side; label: () => string; icon: string }[] = [
     { id: "mail", label: () => tr("Courrier"), icon: "mail" },
     { id: "calendar", label: () => tr("Agenda"), icon: "calendar" },
@@ -19,12 +23,19 @@
     { id: "tools", label: () => tr("Outils"), icon: "tools" },
   ];
   function tab(id: Side) {
-    if (app.side === id && app.prefs.sidebar) return app.set("sidebar", false);
+    // folded by a second click, unless the click is there to come back from another view
+    if (app.side === id && app.prefs.sidebar && (id === "tools" || app.active.kind === id)) return app.set("sidebar", false);
     app.side = id;
     if (!app.prefs.sidebar) app.set("sidebar", true);
     if (id === "mail" && app.active.kind !== "mail") app.activate("mail");
     if (id === "calendar" || id === "contacts") app.open(id);
   }
+
+  const create = $derived(
+    app.side === "calendar" ? { label: tr("Nouvel événement"), run: () => app.newEvent() }
+    : app.side === "contacts" && app.books[0] ? { label: tr("Nouveau contact"), run: () => (app.contactDlg = emptyContact(app.books[0].id)) }
+    : { label: tr("Nouveau message"), run: () => app.compose() },
+  );
 
   // ---- small calendar
   let month = $state(new Date());
@@ -104,21 +115,34 @@
 </script>
 
 <div class="sidebar">
+  {#if theme.modern}
+    <nav class="rail">
+      <button class="logo" title={tr("Accueil")} aria-label={tr("Accueil")} onclick={() => app.activate("home")}><Logo size={34} /></button>
+      {#if !app.prefs.sidebar}<button class="primary add" title={create.label} aria-label={create.label} onclick={create.run}><Icon name="plus" size={20} /></button>{/if}
+      {#each TABS as t (t.id)}
+        <button class:on={app.side === t.id && app.active.kind !== "home"} title={t.label()} aria-label={t.label()} onclick={() => tab(t.id)}><Icon name={t.icon} size={22} />{#if t.id === "mail" && app.unread}<b>{app.unread > 99 ? "99+" : app.unread}</b>{/if}</button>
+      {/each}
+      <span class="grow"></span>
+      {#each tools as b, i (i)}{#if !b.sep}<button class:on={b.active} title={b.title ?? b.label} aria-label={b.label} disabled={b.disabled} onclick={b.action}><Icon name={b.icon} size={20} /></button>{/if}{/each}
+    </nav>
+  {:else}
   <div class="vtabs">
     {#each TABS as t (t.id)}
       <button class="vtab" class:on={app.side === t.id && app.prefs.sidebar} onclick={() => tab(t.id)}><span><Icon name={t.icon} size={15} /> {t.label()}</span></button>
     {/each}
   </div>
+  {/if}
   {#if app.prefs.sidebar}
     <div class="panel" style:width="{app.prefs.sidebarWidth}px">
+      {#if theme.modern}<button class="primary new" onclick={create.run}><Icon name="plus" size={18} /> {create.label}</button>{/if}
       {#if app.side === "mail"}
-        <div class="mini">
+        {#if !theme.modern || app.folders.length > 12 || filter}<div class="mini">
           <button title={tr("Nouveau message")} onclick={() => app.compose()}><Icon name="compose" /></button>
           <button title={tr("Envoyer et recevoir")} onclick={() => app.sync()}><Icon name="refresh" /></button>
-          <button title={tr("S'abonner à un flux…")} onclick={() => tree?.addFeed()}><Icon name="rss" /></button>
+          <button title={tr("S'abonner à un flux…")} onclick={() => app.addFeed()}><Icon name="rss" /></button>
           <input bind:value={filter} placeholder={tr("Filtrer les dossiers")} aria-label={tr("Filtrer les dossiers")} />
-        </div>
-        <div class="scroll"><FolderTree {filter} bind:this={tree} /></div>
+        </div>{/if}
+        <div class="scroll"><FolderTree {filter} /></div>
       {:else if app.side === "calendar"}
         <div class="mc">
           <div class="mt"><button aria-label={tr("Précédent")} onclick={() => (month = new Date(month.getFullYear(), month.getMonth() - 1, 1))}><Icon name="back" size={11} /></button><b>{month.toLocaleDateString(locale(), { month: "long", year: "numeric" })}</b><button aria-label={tr("Suivant")} onclick={() => (month = new Date(month.getFullYear(), month.getMonth() + 1, 1))}><Icon name="forward" size={11} /></button></div>
@@ -172,7 +196,6 @@
           <button class="tool" onclick={() => (app.settings = "rules")}><Icon name="rule" size={18} /><span>{tr("Règles")}</span></button>
           <button class="tool" onclick={() => (app.settings = "quick")}><Icon name="bolt" size={18} /><span>{tr("Actions rapides")}</span></button>
           <button class="tool" onclick={() => (app.settings = "texts")}><Icon name="draft" size={18} /><span>{tr("Modèles et textes rapides")}</span></button>
-          <button class="tool" onclick={() => (app.settings = "ai")}><Icon name="ai" size={18} /><span>{tr("Assistant")}</span></button>
           <div class="group">{tr("Données")}</div>
           <button class="tool" onclick={() => app.importDialog()}><Icon name="download" size={18} /><span>{tr("Importer…")}</span></button>
           <button class="tool" onclick={() => app.backupDialog()}><Icon name="save" size={18} /><span>{tr("Sauvegarder…")}</span></button>
@@ -185,6 +208,15 @@
 
 <style>
   .sidebar { display: flex; min-height: 0; height: 100%; background: var(--panel); }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 60px; flex: 0 0 auto; padding: 12px 0; box-sizing: border-box; overflow: hidden auto; }
+  .rail button { position: relative; flex: 0 0 auto; width: 42px; height: 42px; padding: 0; justify-content: center; border: none; border-radius: 12px; background: none; color: var(--muted); }
+  .rail button:hover { background: var(--hover); color: var(--text); }
+  .rail button.on { background: var(--selected); color: var(--accent); }
+  .rail .add { background: var(--accent); color: var(--accent-text); margin-bottom: 8px; }
+  .rail .logo { margin-bottom: 8px; }
+  .rail b { position: absolute; top: 1px; right: 0; min-width: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; line-height: 16px; font-weight: 600; text-align: center; }
+  .grow { flex: 1; }
+  .new { margin: 14px 12px 6px; padding: 9px 14px; justify-content: center; gap: 8px; font-weight: 600; flex: 0 0 auto; }
   .vtabs { display: flex; flex-direction: column; width: 24px; background: var(--chrome); border-right: 1px solid var(--chrome-border); padding-top: 2px; }
   /* on a span: WebKitGTK ignores the vertical writing mode of a button */
   .vtab span { writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; gap: 6px; white-space: nowrap; }

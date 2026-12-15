@@ -22,6 +22,8 @@
   let error = $state("");
   let aliases = $state((given.aliases ?? []).join("\n"));
   let advanced = $state(false);
+  /** password the server search already used */
+  let tried = "";
 
   // providers that refuse the usual password of the account
   const HINTS: [RegExp, () => string, string][] = [
@@ -29,7 +31,12 @@
     [/@(icloud|me|mac)\.com$/i, () => tr("iCloud demande un « mot de passe pour application », pas votre mot de passe habituel."), "https://account.apple.com/account/manage"],
     [/@(yahoo|ymail|rocketmail|aol)\./i, () => tr("Yahoo et AOL demandent un « mot de passe d'application », pas votre mot de passe habituel."), "https://login.yahoo.com/account/security"],
   ];
-  const hint = $derived(HINTS.find((h) => h[0].test(a.email)));
+  const hint = $derived(
+    HINTS.find((h) => h[0].test(a.email) || (h === HINTS[0] && a.provider === "google")) ??
+      (/\.ovh\.(net|ca)$/.test(a.in_host)
+        ? ([/^/, () => tr("Adresse hébergée chez OVH : utilisez le mot de passe de l'adresse (celui du webmail), pas celui de l'espace client."), "https://www.ovhcloud.com/fr/mail/"] as const)
+        : undefined),
+  );
   const clientId = $derived(a.provider === "google" ? app.prefs.oauth_google_id : a.provider === "microsoft" ? app.prefs.oauth_microsoft_id : "");
 
   async function find(e?: Event) {
@@ -37,7 +44,8 @@
     error = "";
     busy = tr("Recherche des réglages…");
     try {
-      const f = await api.discover(a.email);
+      const f = await api.discover(a.email, password);
+      tried = password;
       a = { ...a, ...f, id: a.id, label: a.label || a.email, name: a.name, color: a.color, profile: a.profile };
       if (a.auth === "oauth" || !password) step = "server";
       else await save(true);
@@ -83,6 +91,16 @@
       app.accountDlg = null;
       if (isNew && n.kind !== "dav") mail.goView("inbox");
     } catch (x) {
+      // OVH has several offers, each with its servers: look for the one that knows this password
+      if (isNew && errKind(x) === "auth" && n.in_host === "ssl0.ovh.net" && password && password !== tried) {
+        busy = tr("Recherche du serveur OVH de cette adresse…");
+        tried = password;
+        const f = await api.discover(n.email, password).catch(() => null);
+        if (f && f.in_host !== n.in_host) {
+          a = { ...a, in_host: f.in_host, smtp_host: f.smtp_host, smtp_port: f.smtp_port, smtp_security: f.smtp_security };
+          return save(test);
+        }
+      }
       error = errKind(x) === "auth" ? tr("Identifiant ou mot de passe refusé. {text}", { text: errText(x) }) : errText(x);
       step = "server";
     }
@@ -123,7 +141,7 @@
           <span>{tr("Profil")}</span>
           <div class="r"><label><input type="radio" bind:group={a.profile} value="pro" /> {tr("Professionnel")}</label><label><input type="radio" bind:group={a.profile} value="perso" /> {tr("Personnel")}</label></div>
         </div>
-        {#if hint}<p class="note"><Icon name="info" /> <span>{hint[1]()} <button type="button" class="lk" onclick={() => app.openLink(hint[2])}>{tr("Le créer")}</button></span></p>{/if}
+        {#if hint}<p class="note"><Icon name="info" /> <span>{hint[1]()} <button type="button" class="lk" onclick={() => app.openLink(hint[2])}>{hint[2].includes("ovh") ? tr("Ouvrir le webmail") : tr("Le créer")}</button></span></p>{/if}
         <p class="muted small">{tr("Le mot de passe est gardé dans le trousseau du système, jamais dans un fichier.")} <button type="button" class="lk" onclick={() => (step = "server")}>{tr("Réglages manuels")}</button></p>
       {:else}
         <datalist id="profiles">{#each [...new Set(["pro", "perso", ...app.profiles])] as p (p)}<option value={p}></option>{/each}</datalist>
@@ -158,7 +176,7 @@
               {/if}
             </div>
             {#if a.auth === "oauth" && !clientId}<p class="note"><Icon name="warning" /> <span>{tr("{name} exige un identifiant d'application, gratuit, à créer une seule fois. Sans lui, la connexion par navigateur est impossible.", { name: a.provider === "microsoft" ? "Microsoft" : "Google" })} <button type="button" class="lk" onclick={() => (app.settings = "advanced")}>{tr("L'indiquer dans les paramètres")}</button></span></p>
-            {:else if hint && a.auth !== "oauth"}<p class="note"><Icon name="info" /> <span>{hint[1]()} <button type="button" class="lk" onclick={() => app.openLink(hint[2])}>{tr("Le créer")}</button></span></p>{/if}
+            {:else if hint && a.auth !== "oauth"}<p class="note"><Icon name="info" /> <span>{hint[1]()} <button type="button" class="lk" onclick={() => app.openLink(hint[2])}>{hint[2].includes("ovh") ? tr("Ouvrir le webmail") : tr("Le créer")}</button></span></p>{/if}
           </fieldset>
           <fieldset><legend>{tr("Envoi")}</legend>
             <div class="g">

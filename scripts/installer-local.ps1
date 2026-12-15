@@ -1,7 +1,7 @@
 ﻿# Construit Orbimail et l'installe pour l'utilisateur courant, sans passer par GitHub.
 #   npm run installer              construit, installe, lance
 #   npm run installer -- -NoLaunch sans lancer l'application à la fin
-# Les comptes, messages et réglages (%APPDATA%\orbimail) sont conservés.
+# Les comptes, messages et réglages (%LOCALAPPDATA%\Orbimail\Orbimail\data) sont conservés.
 param([switch]$NoLaunch)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)

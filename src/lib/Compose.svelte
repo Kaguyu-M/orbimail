@@ -113,7 +113,7 @@
     if (bad.length) return void app.toast(tr("Adresse incorrecte : {list}", { list: bad.join(", ") }), true);
     if (missing.length) return void app.toast(tr("Pas de clé de chiffrement pour : {list}", { list: missing.join(", ") }), true);
     if (!d.subject.trim() && !(await app.confirm(tr("Envoyer sans objet ?"), tr("Envoyer")))) return;
-    if (app.prefs.attachWarn && !d.attachments.length && speaksOfFile(ed?.ownText(false) ?? "") && !(await app.confirm(tr("Le message parle d'une pièce jointe, mais il n'y en a pas. Envoyer quand même ?"), tr("Envoyer")))) return;
+    if (app.prefs.attachWarn && !d.attachments.length && speaksOfFile(ed?.ownText() ?? "") && !(await app.confirm(tr("Le message parle d'une pièce jointe, mais il n'y en a pas. Envoyer quand même ?"), tr("Envoyer")))) return;
     sending = true;
     clearTimeout(timer);
     d.send_at = at;
@@ -193,30 +193,6 @@
     d.html = doc.body.innerHTML;
     changed();
   }
-  let ai = $state(false);
-  async function assist(task: string, arg = "") {
-    if (!app.prefs.ai_provider) return void (app.settings = "ai");
-    const text = ed?.ownText() ?? "";
-    if (task !== "write" && task !== "reply" && !text) return void app.toast(tr("Écrivez d'abord un texte."), true);
-    ai = true;
-    const t = await app.run(() => api.ai(task, arg, text, task === "reply" ? d.reply_id : null));
-    ai = false;
-    if (t) ed?.replaceText(t);
-  }
-  const assistant = (): MenuItem[] => [
-    { label: d.reply_id && !d.forward ? tr("Rédiger la réponse…") : tr("Rédiger à partir d'une consigne…"), icon: "ai", action: async () => {
-      const a = await app.askText(tr("Assistant"), tr("Que faut-il dire ?"), "", "area");
-      if (a?.trim()) assist(d.reply_id && !d.forward ? "reply" : "write", a.trim());
-    } },
-    { sep: true },
-    { label: tr("Corriger l'orthographe"), action: () => assist("fix") },
-    { label: tr("Plus court"), action: () => assist("shorter") },
-    { label: tr("Plus professionnel"), action: () => assist("formal") },
-    { label: tr("Plus chaleureux"), action: () => assist("friendly") },
-    { label: tr("Traduire en anglais"), action: () => assist("translate", "English") },
-    { label: tr("Traduire en français"), action: () => assist("translate", "French") },
-    { label: tr("Traduire en…"), action: async () => { const l = await app.askText(tr("Traduire"), tr("Langue")); if (l?.trim()) assist("translate", l.trim()); } },
-  ];
 </script>
 
 <svelte:window onorbimail-send={() => visible && !app.modal && send()} onorbimail-later={() => visible && !app.modal && later()} />
@@ -229,7 +205,6 @@
     <button onclick={pickFiles} title={tr("Joindre des fichiers")}><Icon name="attach" /><span>{tr("Joindre")}</span></button>
     <button onclick={(e) => below(e, texts())} title={tr("Modèles et textes rapides")}><Icon name="bolt" /><span>{tr("Modèles")}</span></button>
     <button onclick={(e) => below(e, signs())} title={tr("Signature")}><Icon name="sign" /><span>{tr("Signature")}</span></button>
-    <button onclick={(e) => below(e, assistant())} title={tr("Assistant")} disabled={ai}><Icon name="ai" /><span>{ai ? tr("Rédaction…") : tr("Assistant")}</span></button>
     <button onclick={(e) => below(e, options())} title={tr("Options")}><Icon name="settings" /><span>{tr("Options")}</span></button>
     <span class="grow"></span>
     <span class="muted st">{saved}</span>

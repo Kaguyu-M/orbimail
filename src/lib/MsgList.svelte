@@ -1,12 +1,14 @@
 <script lang="ts">
   // List of messages: only the rows on screen exist (fixed heights, so positions are computed).
   import { untrack } from "svelte";
+  import { hue, initials } from "./addrs";
   import { showAddr, type MsgRow } from "./api";
   import { app } from "./app.svelte";
   import { drag } from "./drag.svelte";
   import { tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { folderLabel, mail } from "./mail.svelte";
+  import { theme } from "./theme.svelte";
   import { dateGroup, shortDate, soon } from "./when";
 
   let { wide = false }: { wide?: boolean } = $props();
@@ -17,8 +19,9 @@
   let text = $state("");
   $effect(() => void (text = mail.search));
 
-  const RH = $derived(wide ? { compact: 26, normal: 30, large: 36 }[app.prefs.density]! : { compact: 44, normal: 62, large: 76 }[app.prefs.density]!);
-  const GH = 24;
+  const HEIGHTS: Record<string, [number, number, number, number]> = { compact: [26, 44, 32, 52], normal: [30, 62, 38, 76], large: [36, 76, 44, 88] };
+  const RH = $derived(HEIGHTS[app.prefs.density][(theme.modern ? 2 : 0) + (wide ? 0 : 1)]);
+  const GH = $derived(theme.modern ? 36 : 24);
   type Line = { y: number; h: number; group?: string; row?: MsgRow; child?: boolean };
   const lines = $derived.by(() => {
     const out: Line[] = [];
@@ -79,8 +82,6 @@
   const outgoing = $derived(["sent", "drafts"].includes(mail.place.view ?? app.folder(mail.place.folder)?.role ?? ""));
   const who = (r: MsgRow) => (outgoing ? r.to.map(showAddr).join(", ") || tr("(sans destinataire)") : showAddr(r.from));
   const unread = (r: MsgRow, child?: boolean) => (child || r.count < 2 ? !r.seen : r.unread > 0);
-  const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
   const several = $derived(!mail.place.folder && app.shown.filter((a) => a.kind !== "dav").length > 1);
 
   function down(e: PointerEvent, r: MsgRow) {

@@ -17,6 +17,7 @@
     file: `<path d="M5.5 2.5h9l4 4v15h-13z" fill="#fff" stroke="#8a7a5c" stroke-width="1.2" ${S}/><path d="M14.5 2.5v4h4" fill="none" stroke="#8a7a5c" stroke-width="1.2"/><path d="M8 11h8M8 14h8M8 17h5" stroke="#b3a688" stroke-width="1.1"/>`,
     link: `<path d="M10 14l4-4M8.5 11.5l-2 2a2.8 2.8 0 0 0 4 4l2-2M15.5 12.5l2-2a2.8 2.8 0 0 0-4-4l-2 2" stroke="#9c6f3e" stroke-width="1.8" fill="none" ${S}/>`,
     home: `<path d="M3 11.5L12 4l9 7.5" stroke="#58402b" stroke-width="1.8" fill="none" ${S}/><path d="M5.5 10v10h13V10" fill="#fff" stroke="#58402b" stroke-width="1.5"/><rect x="10" y="14" width="4" height="6" fill="#b9763a"/>`,
+    menu: `<path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" ${S}/>`,
     plus: `<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" ${S}/>`,
     back: `<path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" fill="none" ${S}/>`,
     forward: `<path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" fill="none" ${S}/>`,
@@ -65,7 +66,6 @@
     bolt: `<path d="M13.5 2.500L5 13.500h6L9.5 21.5 19 10h-6z" fill="#d9a35f" stroke="#9c6f3e" stroke-width="1.2" ${S}/>`,
     rule: `<path d="M3 4.500h18l-7 8v6l-4 2v-8z" fill="#dcc09a" stroke="#62553b" stroke-width="1.3" ${S}/>`,
     chat: `<path d="M3 4.500h18v12H11l-5 4v-4H3z" fill="#696b4d" stroke="#4d4f37" stroke-width="1" ${S}/><path d="M7 8.500h10M7 12h7" stroke="#fff" stroke-width="1.5" ${S}/>`,
-    ai: `<path d="M11 3l1.9 5.600L18.5 10.500l-5.6 1.900L11 18l-1.9-5.600L3.5 10.500l5.6-1.900z" fill="#d9a35f" stroke="#9c6f3e" stroke-width="1" ${S}/><path d="M18.5 14.500l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="#696b4d"/>`,
     calendar: `<rect x="3" y="4.5" width="18" height="16" rx="1.5" fill="#fff" stroke="#58402b" stroke-width="1.4"/><path d="M3 6a1.5 1.5 0 0 1 1.5-1.500h15A1.5 1.5 0 0 1 21 6v3.500H3z" fill="#a8432f"/><path d="M7.5 2.500v4M16.5 2.500v4" stroke="#58402b" stroke-width="1.8" ${S}/><g fill="#8a7a5c"><rect x="6" y="12" width="2.5" height="2.2"/><rect x="10.7" y="12" width="2.5" height="2.2"/><rect x="15.5" y="12" width="2.5" height="2.2"/><rect x="6" y="16" width="2.5" height="2.2"/><rect x="10.7" y="16" width="2.5" height="2.2"/></g>`,
     contacts: `<rect x="4" y="3" width="16" height="18" rx="1.5" fill="#b9854a" stroke="#62553b" stroke-width="1.2"/><circle cx="12" cy="9.5" r="2.8" fill="#f3ede0"/><path d="M6.8 17.500c.5-3 2.5-4.3 5.2-4.300s4.7 1.3 5.2 4.300z" fill="#f3ede0"/><path d="M2.5 7.500h3M2.5 12h3M2.5 16.500h3" stroke="#62553b" stroke-width="1.5" ${S}/>`,
     person: `<circle cx="12" cy="8" r="4" fill="#b9854a" stroke="#62553b" stroke-width="1"/><path d="M4 20.500c.6-5 3.7-7 8-7s7.4 2 8 7z" fill="#696b4d" stroke="#4d4f37" stroke-width="1" ${S}/>`,
@@ -133,6 +133,7 @@
 </script>
 
 <script lang="ts">
+  import { lineIcon } from "./icons-line";
   import { theme } from "./theme.svelte";
   let { name, size = 16, title = "" }: { name: string; size?: number; title?: string } = $props();
 </script>
@@ -145,7 +146,7 @@
   aria-hidden={title ? undefined : "true"}
   role={title ? "img" : undefined}
   aria-label={title || undefined}
->{@html theme.dark ? darkIcon(name) : (ICONS[name] ?? ICONS.file)}</svg>
+>{@html (theme.modern && lineIcon(name)) || (theme.dark ? darkIcon(name) : (ICONS[name] ?? ICONS.file))}</svg>
 
 <style>
   .ico {

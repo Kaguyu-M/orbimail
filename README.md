@@ -10,7 +10,7 @@ Thunderbird et Betterbird, et l'apparence d'[Orbiterm](https://github.com/Kaguyu
 
 | Domaine | Fonctionnalités |
 |---|---|
-| Comptes | IMAP (réception immédiate), POP3, SMTP ; nombre de comptes illimité ; réglages trouvés à partir de l'adresse ; mot de passe dans le trousseau du système ; adresses secondaires ; profils **professionnel / personnel** avec heures de silence propres à chacun |
+| Comptes | IMAP (réception immédiate), POP3, SMTP ; nombre de comptes illimité ; réglages trouvés à partir de l'adresse, y compris pour un domaine hébergé chez OVH, Google, Microsoft, Gandi, Infomaniak… ; mot de passe dans le trousseau du système ; adresses secondaires ; profils **professionnel / personnel** avec heures de silence propres à chacun |
 | Courrier | boîte de réception unifiée, conversations, dossiers intelligents, favoris, étiquettes, épingles, notes sur un message, **report à plus tard**, **alerte sans réponse**, conversation ignorée, « Annuler » après archivage, déplacement ou suppression, consultation hors connexion |
 | Recherche | texte intégral et opérateurs (`de:` `à:` `sujet:` `dossier:` `tag:` `avec:pj` `est:nonlu` `après:7j` `plus:5M` `/expression/`, `-` pour exclure) |
 | Rédaction | éditeur enrichi ou texte brut, signatures par compte, modèles, textes rapides (mot + Tab), **annulation de l'envoi**, **envoi programmé**, publipostage, accusé de lecture, alerte de pièce jointe oubliée |
@@ -19,9 +19,8 @@ Thunderbird et Betterbird, et l'apparence d'[Orbiterm](https://github.com/Kaguyu
 | Agenda, tâches | CalDAV, agendas locaux ou en ligne (ICS), vues jour / semaine / mois / liste, répétitions, rappels, invitations envoyées et reçues, ajout rapide « Déjeuner demain 12h30 @ Lyon » |
 | Contacts | CardDAV et carnets locaux, listes de diffusion, fusion des doublons, anniversaires, import vCard et CSV |
 | Autres | notes, toutes les pièces jointes en une vue, flux RSS / Atom, Teams / Slack / WhatsApp Web en onglets |
-| Assistant (facultatif) | résumé, rédaction, correction, traduction, extraction de tâches, avec votre propre clé (Claude ou service compatible OpenAI, y compris local) ; accès MCP en lecture et brouillons. Désactivé par défaut |
 | Données | import et export (mbox, eml, ics, vcf, csv), sauvegarde automatique, restauration |
-| Apparence | français et anglais, thèmes crème, brun, cyberpunk, gris sombre et gris clair |
+| Apparence | français et anglais, style épuré « Moderne » (clair ou sombre), ou style classique crème, brun, gris, cyberpunk, ASCII |
 
 Ce qui manque par rapport à eM Client, Thunderbird et Betterbird : [`docs/COMPARAISON.md`](docs/COMPARAISON.md).
 
@@ -40,6 +39,8 @@ npx tauri build              # Linux : .deb et .rpm dans src-tauri/target/releas
 ## Connecter un compte
 
 - **La plupart des fournisseurs** : adresse et mot de passe suffisent.
+- **Domaine chez OVH** : adresse complète et mot de passe de l'adresse (celui du webmail). Le serveur est trouvé seul, aussi
+  pour les offres Email Pro et Exchange.
 - **Gmail, iCloud, Yahoo** : créez un *mot de passe d'application* (Orbimail donne le lien).
 - **Outlook.com, Microsoft 365** : Microsoft n'accepte que la connexion par navigateur, d'une application déclarée. Créez un
   identifiant gratuit sur [entra.microsoft.com](https://entra.microsoft.com) (type « client public »), puis collez-le dans Paramètres → Avancé.

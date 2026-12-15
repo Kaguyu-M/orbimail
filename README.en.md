@@ -10,7 +10,7 @@ whose look comes from [Orbiterm](https://github.com/Kaguyu-M/orbiterm).
 
 | Area | Features |
 |---|---|
-| Accounts | IMAP (instant delivery), POP3, SMTP; unlimited accounts; settings found from the address; password in the system keyring; aliases; **work / personal** profiles, each with its own quiet hours |
+| Accounts | IMAP (instant delivery), POP3, SMTP; unlimited accounts; settings found from the address, also for a domain hosted by OVH, Google, Microsoft, Gandi, Infomaniak…; password in the system keyring; aliases; **work / personal** profiles, each with its own quiet hours |
 | Mail | unified inbox, conversations, smart folders, favourites, tags, pins, notes on a message, **snooze**, **no-reply alert**, ignored conversations, “Undo” after archiving, moving or deleting, offline reading |
 | Search | full text and operators (`from:` `to:` `subject:` `in:` `tag:` `has:attachment` `is:unread` `after:7d` `larger:5M` `/expression/`, `-` to exclude) |
 | Writing | rich or plain text editor, signatures per account, templates, quick texts (word + Tab), **undo send**, **scheduled sending**, mail merge, read receipt, forgotten attachment warning |
@@ -19,9 +19,8 @@ whose look comes from [Orbiterm](https://github.com/Kaguyu-M/orbiterm).
 | Calendar, tasks | CalDAV, local or online (ICS) calendars, day / week / month / list views, recurrence, reminders, invitations sent and received, quick add “Lunch tomorrow 12:30 @ Lyon” |
 | Contacts | CardDAV and local address books, mailing lists, duplicate merging, birthdays, vCard and CSV import |
 | Others | notes, all attachments in one view, RSS / Atom feeds, Teams / Slack / WhatsApp Web in tabs |
-| Assistant (optional) | summary, writing, correction, translation, task extraction, with your own key (Claude or an OpenAI compatible service, local ones included); MCP access for reading and drafts. Off by default |
 | Data | import and export (mbox, eml, ics, vcf, csv), automatic backup, restore |
-| Look | French and English, cream, brown, cyberpunk, dark grey and light grey themes |
+| Look | French and English, a clean "Modern" style (light or dark), or the classic style in cream, brown, grey, cyberpunk, ASCII |
 
 What is missing compared with eM Client, Thunderbird and Betterbird: [`docs/COMPARAISON.md`](docs/COMPARAISON.md) (in French).
 
@@ -40,6 +39,8 @@ npx tauri build              # Linux: .deb and .rpm in src-tauri/target/release/
 ## Connecting an account
 
 - **Most providers**: address and password are enough.
+- **Domain at OVH**: full address and password of the address (the webmail one). The server is found by itself, also for the
+  Email Pro and Exchange offers.
 - **Gmail, iCloud, Yahoo**: create an *app password* (Orbimail gives the link).
 - **Outlook.com, Microsoft 365**: Microsoft only accepts signing in with the browser, from a registered application. Create a
   free identifier on [entra.microsoft.com](https://entra.microsoft.com) (“public client” type), then paste it in Settings → Advanced.

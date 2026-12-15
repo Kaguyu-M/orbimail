@@ -36,6 +36,7 @@
   import { hm } from "$lib/when";
   // after the components: the global styles keep coming after theirs
   import "$lib/theme.css";
+  import "$lib/modern.css";
 
   let list: MsgList | undefined = $state();
   let failed = $state("");
@@ -68,13 +69,14 @@
   });
   $effect(() => {
     const t = app.prefs.uiTheme;
-    const dark = t === "system" ? systemDark : !["light", "graphite-light"].includes(t);
+    const dark = t === "system" || t === "modern" ? systemDark : !["light", "graphite-light", "modern-light"].includes(t);
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
     if (["system", "light", "dark"].includes(t)) delete root.dataset.skin;
-    else root.dataset.skin = t;
+    else root.dataset.skin = t.startsWith("modern") ? "modern" : t;
     theme.dark = dark;
-    getCurrentWindow().setTheme(t === "system" ? null : dark ? "dark" : "light").catch(() => {});
+    theme.modern = t.startsWith("modern");
+    getCurrentWindow().setTheme(t === "system" || t === "modern" ? null : dark ? "dark" : "light").catch(() => {});
   });
   $effect(() => {
     getCurrentWindow().setTitle(`${app.unread ? `(${app.unread}) ` : ""}${app.active.title} — Orbimail`).catch(() => {});
@@ -132,7 +134,6 @@
       case "newTask": return app.newTask();
       case "newContact": return void (app.books[0] && (app.contactDlg = emptyContact(app.books[0].id)));
       case "print": return void window.dispatchEvent(new Event("orbimail-print"));
-      case "summary": return void window.dispatchEvent(new Event("orbimail-summary"));
       case "source": return void (one && showSource(one));
       case "sidebar": return app.set("sidebar", !app.prefs.sidebar);
       case "settings": return void (app.settings = "general");
@@ -172,7 +173,7 @@
   const menus: Menu[] = $derived([
     { label: tr("Fichier"), items: () => [
       it("compose", tr("Nouveau message"), "compose"), it("newEvent", tr("Nouvel événement"), "calendar"), it("newTask", tr("Nouvelle tâche"), "task"), it("newContact", tr("Nouveau contact"), "contacts"), { sep: true },
-      { label: tr("Ajouter un compte…"), icon: "plus", action: () => (app.accountDlg = {}) }, it("sync", tr("Envoyer et recevoir"), "refresh"), { sep: true },
+      { label: tr("Ajouter un compte…"), icon: "plus", action: () => (app.accountDlg = {}) }, { label: tr("S'abonner à un flux…"), icon: "rss", action: () => app.addFeed() }, it("sync", tr("Envoyer et recevoir"), "refresh"), { sep: true },
       { label: tr("Importer…"), icon: "download", action: () => app.importDialog() }, { label: tr("Sauvegarder…"), icon: "save", action: () => app.backupDialog() }, { label: tr("Restaurer…"), icon: "upload", action: () => app.restoreDialog() }, { sep: true },
       it("print", tr("Imprimer…"), "print", one === null), it("closeTab", tr("Fermer l'onglet"), "close", ["home", "mail"].includes(app.active.kind)), { label: tr("Quitter"), icon: "exit", action: () => api.quit() },
     ] },
@@ -180,7 +181,7 @@
       it("reply", tr("Répondre"), "reply", one === null), it("replyAll", tr("Répondre à tous"), "reply_all", one === null), it("forward", tr("Transférer"), "forward_mail", one === null), { sep: true },
       it("read", tr("Lu / non lu"), "mail", none), it("star", tr("Suivi"), "star", none), it("pin", tr("Épingler"), "pin", none), it("tag", tr("Étiqueter…"), "tag", none), it("snooze", tr("Reporter…"), "clock", none), { label: tr("Attendre une réponse"), icon: "eye", disabled: none, action: () => mail.watch(ids) }, { sep: true },
       it("archive", tr("Archiver"), "archive", none), it("move", tr("Déplacer vers…"), "folder", none), it("junk", tr("Indésirable"), "junk", none), it("delete", tr("Supprimer"), "trash", none), { sep: true },
-      it("summary", tr("Résumer avec l'IA"), "ai", one === null), it("source", tr("Source du message"), "file", one === null),
+      it("source", tr("Source du message"), "file", one === null),
     ] },
     { label: tr("Aller à"), items: () => [
       it("mail", tr("Courrier"), "mail"), it("calendar", tr("Agenda"), "calendar"), it("contacts", tr("Contacts"), "contacts"), it("tasks", tr("Tâches"), "task"),
@@ -191,7 +192,7 @@
     { label: tr("Affichage"), items: () => [
       ...([["right", tr("Message à droite")], ["bottom", tr("Message en dessous")], ["none", tr("Message dans un onglet")]] as const).map(([id, label]) => ({ label, checked: app.prefs.layout === id, action: () => app.set("layout", id) })), { sep: true },
       { label: tr("Grouper par conversation"), checked: app.prefs.threaded, action: () => { app.set("threaded", !app.prefs.threaded); mail.load(); } }, { label: tr("Panneau de la personne"), checked: app.prefs.person, action: () => app.set("person", !app.prefs.person) }, { sep: true },
-      { ...it("sidebar", tr("Barre latérale")), checked: app.prefs.sidebar } as MenuItem, { label: tr("Barre d'outils"), checked: app.prefs.toolbar, action: () => app.set("toolbar", !app.prefs.toolbar) }, { label: tr("Barre d'état"), checked: app.prefs.statusbar, action: () => app.set("statusbar", !app.prefs.statusbar) }, { sep: true },
+      { ...it("sidebar", tr("Barre latérale")), checked: app.prefs.sidebar } as MenuItem, { label: tr("Barre d'outils"), checked: app.prefs.toolbar && !theme.modern, disabled: theme.modern, action: () => app.set("toolbar", !app.prefs.toolbar) }, { label: tr("Barre d'état"), checked: app.prefs.statusbar, action: () => app.set("statusbar", !app.prefs.statusbar) }, { sep: true },
       ...UI_THEMES.map((t) => ({ label: tr("Thème : {name}", { name: t.label }), checked: app.prefs.uiTheme === t.id, action: () => app.set("uiTheme", t.id) })), { sep: true },
       it("fullscreen", tr("Plein écran"), "view"),
     ] },
@@ -209,6 +210,8 @@
   }
   const profileName = (id: string) => (id === "pro" ? tr("Pro") : id === "perso" ? tr("Perso") : id);
   const tb = (a: ActionId, label: string, icon: string, disabled = false): ToolButton => ({ id: a, label, icon, disabled, title: `${label}${sc(a) ? ` (${sc(a)})` : ""}`, action: () => run(a) });
+  // "Moderne" has no toolbar: the menu bar comes on demand, the rest is in the rail, the list and the message
+  let menuShown = $state(false);
   const left: ToolButton[] = $derived([
     tb("compose", tr("Écrire"), "compose"), tb("sync", tr("Relever"), "refresh"), { sep: true },
     tb("reply", tr("Répondre"), "reply", one === null), tb("replyAll", tr("À tous"), "reply_all", one === null), tb("forward", tr("Transférer"), "forward_mail", one === null), { sep: true },
@@ -216,9 +219,15 @@
     ...(app.lib.quickaction.length ? [{ id: "quick", label: tr("Actions"), icon: "bolt", disabled: none, action: (e: MouseEvent) => below(e, app.lib.quickaction.map((q, i) => ({ label: q.name, icon: "bolt", shortcut: i < 9 ? `Ctrl+${i + 1}` : "", action: () => void mail.quick(q, ids) }))) } as ToolButton] : []),
     { sep: true }, tb("newEvent", tr("Événement"), "calendar"), tb("newTask", tr("Tâche"), "task"),
   ]);
-  const right: ToolButton[] = $derived([
+  const profileTool: ToolButton[] = $derived([
     ...(app.profiles.length > 1 ? [{ id: "profile", label: app.prefs.profile ? profileName(app.prefs.profile) : tr("Tout"), icon: app.prefs.profile === "perso" ? "home" : "briefcase", active: !!app.prefs.profile, title: tr("Profil affiché"), action: (e: MouseEvent) => below(e, [{ label: tr("Tous les profils"), checked: !app.prefs.profile, action: () => app.set("profile", "") }, ...app.profiles.map((p) => ({ label: profileName(p), checked: app.prefs.profile === p, action: () => app.set("profile", p) }))]) } as ToolButton] : []),
-    tb("palette", tr("Chercher"), "search"), tb("settings", tr("Paramètres"), "settings"), { id: "quit", label: tr("Quitter"), icon: "exit", action: () => void api.quit() },
+  ]);
+  const rail: ToolButton[] = $derived([
+    ...profileTool, tb("sync", tr("Envoyer et recevoir"), "refresh"), tb("palette", tr("Palette de commandes"), "bolt"), tb("settings", tr("Paramètres"), "settings"),
+    { id: "menu", label: tr("Menu"), icon: "menu", active: menuShown, action: () => void (menuShown = !menuShown) },
+  ]);
+  const right: ToolButton[] = $derived([
+    ...profileTool, tb("palette", tr("Chercher"), "search"), tb("settings", tr("Paramètres"), "settings"), { id: "quit", label: tr("Quitter"), icon: "exit", action: () => void api.quit() },
   ]);
 
   // ---- sizes
@@ -255,23 +264,23 @@
 <svelte:window onkeydown={key} oncontextmenu={(e) => !(e.target as HTMLElement).closest("input,textarea") && e.preventDefault()} />
 
 <div class="app">
-  {#if app.prefs.menubar}<MenuBar {menus} />{/if}
-  {#if app.prefs.toolbar}<Toolbar {left} {right} />{/if}
+  {#if theme.modern ? menuShown : app.prefs.menubar}<MenuBar {menus} />{/if}
+  {#if app.prefs.toolbar && !theme.modern}<Toolbar {left} {right} />{/if}
   <div class="work">
-    <Sidebar />
+    <Sidebar tools={rail} />
     {#if app.prefs.sidebar}<div class="split" role="separator" onpointerdown={(e) => resize(e, "sidebarWidth")}></div>{/if}
     <main>
-      <div class="tabbar" role="tablist">
+      {#if !theme.modern || app.tabs.some((t) => ["message", "compose", "chat"].includes(t.kind))}<div class="tabbar" role="tablist">
         {#each app.tabs as t (t.key)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div class="tab" class:on={t.key === app.activeKey} role="tab" tabindex="-1" aria-selected={t.key === app.activeKey} title={t.title} onpointerdown={(e) => e.button === 0 && !(e.target as HTMLElement).closest(".x") && app.activate(t.key)} onauxclick={(e) => e.button === 1 && app.close(t.key)} oncontextmenu={(e) => tabMenu(e, t.key)}>
+          <div class="tab" class:home={t.kind === "home"} class:on={t.key === app.activeKey} role="tab" tabindex="-1" aria-selected={t.key === app.activeKey} title={t.title} onpointerdown={(e) => e.button === 0 && !(e.target as HTMLElement).closest(".x") && app.activate(t.key)} onauxclick={(e) => e.button === 1 && app.close(t.key)} oncontextmenu={(e) => tabMenu(e, t.key)}>
             <Icon name={t.icon} size={15} />{#if t.kind !== "home"}<span class="tn">{t.title}</span>{/if}
             {#if t.kind === "mail" && app.unread}<b class="n">{app.unread}</b>{/if}
             {#if !["home", "mail"].includes(t.kind)}<button class="x" aria-label={tr("Fermer")} onclick={() => app.close(t.key)}><Icon name="close" size={10} /></button>{:else}<span class="pad"></span>{/if}
           </div>
         {/each}
         <button class="tab plus" title={tr("Nouveau message")} aria-label={tr("Nouveau message")} onclick={() => app.compose()}><Icon name="plus" size={13} /></button>
-      </div>
+      </div>{/if}
       <div class="views">
         {#if failed}<p class="fail">{failed}</p>
         {:else if app.ready}
@@ -304,7 +313,7 @@
       </div>
     </main>
   </div>
-  {#if app.prefs.statusbar}
+  {#if app.prefs.statusbar && (!theme.modern || trouble.length || app.waiting)}
     <footer>
       <button onclick={() => app.sync()} title={tr("Envoyer et recevoir")}>{working ? tr("Synchronisation…") : lastSync ? tr("À jour ({time})", { time: hm(lastSync) }) : tr("Prêt")}</button>
       {#each trouble as a (a.id)}<button class="bad" title={app.status[a.id].text} onclick={() => (app.accountDlg = $state.snapshot(a))}><Icon name="warning" size={13} /> {a.label} : {app.status[a.id].state === "auth" ? tr("mot de passe refusé") : tr("hors ligne")}</button>{/each}

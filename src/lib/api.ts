@@ -345,7 +345,6 @@ export interface Boot {
   statuses: Status[];
   version: string;
   dir: string;
-  exe: string;
   args: string[];
 }
 
@@ -366,7 +365,7 @@ export const api = {
   defaultMail: () => invoke<void>("default_mail"),
   quit: () => invoke<void>("quit"),
 
-  discover: (email: string) => invoke<Account>("account_discover", { email }),
+  discover: (email: string, password: string) => invoke<Account>("account_discover", { email, password }),
   accountSave: (account: Account, password: string | null, smtpPassword: string | null, test: boolean) =>
     invoke<Account>("account_save", { account, password, smtpPassword, test }),
   accountOauth: (account: Account) => invoke<Account>("account_oauth", { account }),
@@ -416,7 +415,7 @@ export const api = {
   libDelete: (kind: keyof Lib, id: string) => invoke<void>("lib_delete", { kind, id }),
   feedAdd: (url: string) => invoke<number>("feed_add", { url }),
 
-  ai: (task: string, arg: string, text: string, thread: number | null = null) => invoke<string>("ai_run", { task, arg, text, thread }),
+
   pgpList: () => invoke<KeyInfo[]>("pgp_list"),
   pgpGenerate: (name: string, email: string) => invoke<void>("pgp_generate", { name, email }),
   pgpImport: (text: string, pass: string) => invoke<number>("pgp_import", { text, pass }),

@@ -6,6 +6,8 @@
   import { app } from "./app.svelte";
   import { tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import { hue, initials } from "./addrs";
+  import { theme } from "./theme.svelte";
   import MailFrame from "./MailFrame.svelte";
   import { folderLabel, mail, showSource } from "./mail.svelte";
   import PersonPanel from "./PersonPanel.svelte";
@@ -19,8 +21,6 @@
   let error = $state("");
   let images = $state(false);
   let more = $state(false);
-  let summary = $state("");
-  let working = $state(false);
   let quick = $state("");
   let busy = $state(false);
   let box: HTMLDivElement | undefined = $state();
@@ -42,7 +42,7 @@
   $effect(() => {
     const m = id;
     untrack(() => {
-      summary = quick = "";
+      quick = "";
       more = false;
       thread = [];
       load(m);
@@ -146,29 +146,6 @@
       load(row.id, images);
     }
   }
-  export async function summarize() {
-    if (!row || working) return;
-    if (!app.prefs.ai_provider) return void (app.settings = "ai");
-    working = true;
-    summary = (await app.run(() => api.ai("summary", "", "", row.id))) ?? "";
-    working = false;
-  }
-  async function aiTasks() {
-    if (!row || working) return;
-    if (!app.prefs.ai_provider) return void (app.settings = "ai");
-    working = true;
-    const t = await app.run(() => api.ai("tasks", "", "", row.id));
-    working = false;
-    if (t === undefined) return;
-    let l: { title: string; date?: string | null }[] = [];
-    try {
-      l = JSON.parse(t.slice(t.indexOf("["), t.lastIndexOf("]") + 1));
-    } catch {
-      // the answer holds no list
-    }
-    if (!l.length) return void app.toast(tr("Aucune tâche trouvée dans ce message."));
-    app.pick = { title: tr("Tâches trouvées : choisissez celle à créer"), items: l.map((x) => ({ label: x.title, hint: x.date ?? "", icon: "task", run: () => app.newTask(x.title, x.date ? { end: new Date(`${x.date.slice(0, 10)}T09:00`).getTime() / 1000 } : {}) })) };
-  }
   async function sendQuick() {
     if (!row || !quick.trim()) return;
     busy = true;
@@ -195,8 +172,9 @@
       items: [
         { label: tr("Transférer en pièce jointe"), icon: "attach", action: () => app.reply(m.id, "attach") },
         { label: tr("Modifier comme nouveau"), icon: "edit", action: () => app.reply(m.id, "edit") },
-        { label: tr("Extraire les tâches avec l'IA"), icon: "ai", action: aiTasks },
-        { label: tr("Traduire avec l'IA"), icon: "ai", action: translate },
+        { sep: true },
+        { label: tr("Déplacer vers…"), icon: "folder", action: () => mail.movePick([m.id]) },
+        { label: tr("Indésirable"), icon: "junk", action: () => mail.junk([m.id]) },
         { sep: true },
         { label: tr("Imprimer…"), icon: "print", action: print },
         { label: tr("Enregistrer sous…"), icon: "save", action: () => mail.saveAs([m.id]) },
@@ -204,14 +182,6 @@
         { label: tr("Lire sur fond sombre"), checked: app.prefs.darkMail, action: () => app.set("darkMail", !app.prefs.darkMail) },
       ],
     };
-  }
-  async function translate() {
-    if (!row) return;
-    if (!app.prefs.ai_provider) return void (app.settings = "ai");
-    working = true;
-    const t = await app.run(() => api.ai("translate", app.prefs.lang === "en" ? "English" : "français", r?.text ?? ""));
-    working = false;
-    if (t) app.info = { title: tr("Traduction"), text: t };
   }
   export function print() {
     if (!r || !row) return;
@@ -229,7 +199,7 @@
   const PART: Record<string, () => string> = { ACCEPTED: () => tr("accepté"), DECLINED: () => tr("refusé"), TENTATIVE: () => tr("peut-être") };
 </script>
 
-<svelte:window onorbimail-summary={() => visible && summarize()} onorbimail-print={() => visible && print()} />
+<svelte:window onorbimail-print={() => visible && print()} />
 
 {#snippet fold(m: MsgRow)}
   <button class="fold" class:new={!m.seen} onclick={() => load(m.id)}>
@@ -253,7 +223,6 @@
         <button onclick={() => mail.tagPick([row.id])} title={tr("Étiqueter…")}><Icon name="tag" /></button>
         <button onclick={() => mail.note([row.id])} title={tr("Note…")}><Icon name="note" /></button>
         <button onclick={() => app.newTask(row.subject, { description: showAddr(row.from) })} title={tr("Créer une tâche")}><Icon name="task" /></button>
-        <button onclick={summarize} title={tr("Résumer avec l'IA")} disabled={working}><Icon name="ai" /></button>
         <span class="grow"></span>
         {#if !tab}<button onclick={() => app.openMessage(row.id, row.subject)} title={tr("Ouvrir dans un onglet")}><Icon name="mail_open" /></button>{/if}
         <button class:on={app.prefs.person} onclick={() => app.set("person", !app.prefs.person)} title={tr("À propos de l'expéditeur")}><Icon name="person" /></button>
@@ -271,8 +240,9 @@
         </header>
         {#each before as m (m.id)}{@render fold(m)}{/each}
         <div class="who">
+          {#if theme.modern}<span class="av" style:--h={hue(showAddr(row.from))}>{initials(showAddr(row.from))}</span>{/if}
           <div class="names">
-            <div><button class="lk" onclick={() => app.set("person", true)}><b>{showAddr(row.from)}</b></button>{#if row.from.name}<span class="muted"> &lt;{row.from.addr}&gt;</span>{/if}</div>
+            <div><button class="lk" onclick={() => app.set("person", true)}><b>{showAddr(row.from)}</b></button>{#if row.from.name}<span class="muted ad">&lt;{row.from.addr}&gt;</span>{/if}</div>
             <div class="muted to">{tr("À")} {row.to.slice(0, more ? 999 : 3).map(more ? fullAddr : showAddr).join(", ") || "—"}{r.cc.length ? ` · Cc ${r.cc.slice(0, more ? 999 : 3).map(more ? fullAddr : showAddr).join(", ")}` : ""}{r.bcc.length ? ` · ${tr("Cci")} ${r.bcc.map(showAddr).join(", ")}` : ""}
               <button class="lk" onclick={() => (more = !more)}>{more ? tr("moins") : tr("détails")}</button></div>
             {#if more}<div class="muted">{r.reply_to.length ? `${tr("Réponse à")} ${r.reply_to.map(fullAddr).join(", ")} · ` : ""}{size(row.size)}{r.auth_results ? ` · ${r.auth_results}` : ""}</div>{/if}
@@ -282,8 +252,6 @@
         {#each r.warnings as w (w)}<div class="band bad"><Icon name="warning" /> <span>{w}</span></div>{/each}
         {#if r.crypto_info}<div class="band" class:good={r.crypto_ok} class:bad={!r.crypto_ok && r.crypto !== "encrypted"}><Icon name={r.crypto_ok ? "shield" : "lock"} /> <span>{r.crypto.includes("enc") ? tr("Message chiffré.") + " " : ""}{r.crypto_info}</span></div>{:else if r.crypto.includes("enc")}<div class="band good"><Icon name="lock" /> <span>{tr("Message chiffré.")}</span></div>{/if}
         {#if row.note}<button class="band note" onclick={() => mail.note([row.id])}><Icon name="note" /> <span class="pre">{row.note}</span></button>{/if}
-        {#if working}<div class="band"><Icon name="ai" /> <span>{tr("L'assistant travaille…")}</span></div>{/if}
-        {#if summary}<div class="band"><Icon name="ai" /> <span class="pre">{summary}</span><button class="x" aria-label={tr("Fermer")} onclick={() => (summary = "")}>✕</button></div>{/if}
         {#if r.invite}
           {@const ev = r.invite.event}
           <div class="invite">
@@ -366,7 +334,9 @@
   .fold.new b { font-weight: 700; }
   .sn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .who { display: flex; gap: 10px; padding: 8px 16px; border-top: 1px solid var(--row-border); user-select: text; }
+  .av { width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #fff; background: hsl(var(--h) 32% 44%); user-select: none; }
   .names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ad { margin-left: 5px; }
   .to { font-size: 12px; }
   .dt { font-size: 12px; white-space: nowrap; }
   .lk { border: none; background: none; padding: 0; color: inherit; }
@@ -379,7 +349,6 @@
   .band.note { background: var(--warn-bg); }
   .band button { padding: 1px 8px; font-size: 12px; }
   .pre { white-space: pre-wrap; }
-  .x { border: none; background: none; }
   .invite { display: flex; gap: 14px; margin: 8px 16px; padding: 12px; border: 1px solid var(--chrome-border-dark); background: var(--chrome); border-left: 3px solid var(--accent); }
   .btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   .files { display: flex; flex-wrap: wrap; gap: 6px 0; padding: 8px 16px; border-top: 1px solid var(--row-border); align-items: stretch; }

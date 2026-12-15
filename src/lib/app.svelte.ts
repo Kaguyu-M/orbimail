@@ -56,7 +56,6 @@ class App {
   prefs: Prefs = $state(loadPrefs(null));
   version = $state("");
   dir = $state("");
-  exe = $state("");
   accounts: Account[] = $state([]);
   folders: Folder[] = $state([]);
   tags: Tag[] = $state([]);
@@ -100,6 +99,11 @@ class App {
     !!(this.ask || this.confirmAsk || this.info || this.pick || this.accountDlg || this.settings !== null || this.eventDlg || this.contactDlg || this.palette || this.about || this.choice),
   );
 
+  async addFeed() {
+    const u = await this.askText(tr("S'abonner à un flux"), tr("Adresse du site ou du flux (RSS, Atom)"), "https://");
+    if (u?.trim() && (await this.run(() => api.feedAdd(u.trim()))) !== undefined) this.accounts = (await api.boot()).accounts;
+  }
+
   // ---- start
 
   async boot() {
@@ -108,7 +112,6 @@ class App {
     i18n.lang = resolveLang(this.prefs.lang);
     this.version = b.version;
     this.dir = b.dir;
-    this.exe = b.exe;
     this.accounts = b.accounts;
     for (const s of b.statuses) this.status[s.account] = s;
     await api.setLang(i18n.lang);

@@ -22,5 +22,8 @@ export function parseAddrs(s: string): string[] {
   // "a@b.c d@e.f": several addresses separated by blanks
   return out.flatMap((x) => (!/[<"]/.test(x) && x.split(/\s+/).every((y) => validAddr(y)) ? x.split(/\s+/) : [x]));
 }
+/** Round picture of a person without a photo: letters and colour of a name. */
+export const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+export const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 /** Does the text announce an attachment? */
 export const speaksOfFile = (text: string) => /\b(ci-joint|pi[èe]ces? jointes?|en pj|joins? (?:le|la|les|un|une|mon|ma|votre)|attached|attachments?|enclosed)\b/i.test(text);
