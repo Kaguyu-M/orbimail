@@ -14,7 +14,7 @@ export const STEPS = [
       if (b.accounts.some((a) => a.kind !== "local")) throw new Error("des comptes existent déjà : la copie n'est pas isolée");
       await inv("prefs_save", { prefs: { ...b.prefs, lang: "fr", uiTheme: ${j(t.theme)}, undo_seconds: 3 } }); setTimeout(() => location.reload(), 50);`);
     await t.pause(2500);
-    await t.eval(`await button("Ajouter un compte"); const s = document.documentElement.dataset.skin === "modern";
+    await t.eval(`await button("Ajouter un compte"); const s = document.documentElement.dataset.form === "modern";
       if (s !== ${j(t.theme.startsWith("modern"))}) throw new Error("le thème demandé n'est pas appliqué");`);
   }],
   ["Ajouter un compte (courrier, agenda, contacts)", (t) => t.eval(`
@@ -96,6 +96,21 @@ export const STEPS = [
     key(",", "Comma", { ctrlKey: true }); const n = (await until("les paramètres", () => { const l = all(".modal .tabs button"); return l.length && l; })).length;
     for (let i = 0; i < n; i++) { const b = all(".modal .tabs button")[i]; b.click(); await wait(300); if (!all(".modal button, .modal input").length || text(one(".modal")).length < 60) throw new Error("page vide : " + text(b)); }
     await click("Fermer", ".modal button"); await until("la fermeture", () => !one(".modal")); key("1", "Digit1", { altKey: true });`)],
+  ["Passer en revue tous les thèmes, textes lisibles", (t) => t.eval(`
+    const px = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), probe = document.body.appendChild(document.createElement("i"));
+    const rgb = (v) => { probe.style.color = "var(--" + v + ")"; px.fillStyle = getComputedStyle(probe).color; px.fillRect(0, 0, 1, 1); return [...px.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const lum = (v) => { const [r, g, b] = rgb(v).map((x) => ((x /= 255), x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const pairs = "text/panel text/chrome text/hover text/selected muted/panel muted/chrome muted/hover muted/selected accent/panel accent/chrome accent/selected accent-text/accent danger/panel ok/panel text/ok-bg text/warn-bg".split(" ");
+    key(",", "Comma", { ctrlKey: true }); const s = () => all(".modal select").find((x) => x.querySelector("optgroup"));
+    const list = all("option", await until("le choix du thème", s)), first = s().value, bad = [];
+    if (list.filter((o) => o.value.startsWith("modern-of-")).length !== list.filter((o) => !o.value.startsWith("modern")).length) bad.push("un thème classique n'a pas sa version moderne");
+    for (const id of list.map((o) => o.value)) {
+      type(s(), id); await wait(150); const modern = id.startsWith("modern");
+      if ((document.documentElement.dataset.form === "modern") !== modern || !!one(".rail") !== modern) bad.push(id + " : mauvaise forme");
+      if (modern) for (const p of pairs) { const r = ratio(...p.split("/")); if (r < 4.5) bad.push(id + " " + p + " " + r.toFixed(1)); }
+    }
+    type(s(), first); probe.remove(); await wait(200); await click("Fermer", ".modal button"); if (bad.length) throw new Error(bad.join(", "));`)],
   ["Redémarrer : compte et mot de passe retrouvés", async (t) => {
     await t.reopen();
     await t.eval(`await until("l'interface", () => one("button")); const a = (await until("le compte", async () => (await inv("boot")).accounts.filter((x) => x.kind === "imap")))[0];

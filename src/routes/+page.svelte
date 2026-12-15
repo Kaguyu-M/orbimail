@@ -23,7 +23,7 @@
   import NotesView from "$lib/NotesView.svelte";
   import OutboxView from "$lib/OutboxView.svelte";
   import Palette from "$lib/Palette.svelte";
-  import { UI_THEMES } from "$lib/prefs";
+  import { UI_THEMES, otherForm, themeOf, type UiTheme } from "$lib/themes";
   import Prompts from "$lib/Prompts.svelte";
   import Reader from "$lib/Reader.svelte";
   import SettingsDialog from "$lib/SettingsDialog.svelte";
@@ -36,6 +36,7 @@
   import { hm } from "$lib/when";
   // after the components: the global styles keep coming after theirs
   import "$lib/theme.css";
+  import "$lib/modern-base.css";
   import "$lib/modern.css";
 
   let list: MsgList | undefined = $state();
@@ -68,16 +69,26 @@
     return () => m.removeEventListener("change", f);
   });
   $effect(() => {
-    const t = app.prefs.uiTheme;
-    const dark = t === "system" || t === "modern" ? systemDark : !["light", "graphite-light", "modern-light"].includes(t);
+    const t = themeOf(app.prefs.uiTheme);
+    const dark = t.dark ?? systemDark;
     const root = document.documentElement;
     root.dataset.theme = dark ? "dark" : "light";
-    if (["system", "light", "dark"].includes(t)) delete root.dataset.skin;
-    else root.dataset.skin = t.startsWith("modern") ? "modern" : t;
+    if (t.skin) root.dataset.skin = t.skin;
+    else delete root.dataset.skin;
+    if (t.modern) root.dataset.form = "modern";
+    else delete root.dataset.form;
     theme.dark = dark;
-    theme.modern = t.startsWith("modern");
-    getCurrentWindow().setTheme(t === "system" || t === "modern" ? null : dark ? "dark" : "light").catch(() => {});
+    theme.modern = t.modern;
+    getCurrentWindow().setTheme(t.dark === null ? null : dark ? "dark" : "light").catch(() => {});
   });
+  // switching the form and back returns to the same theme, violet included
+  let before: UiTheme | null = null;
+  function switchForm() {
+    const now = app.prefs.uiTheme;
+    const to = before && otherForm(before) === now ? before : otherForm(now);
+    before = now;
+    app.set("uiTheme", to);
+  }
   $effect(() => {
     getCurrentWindow().setTitle(`${app.unread ? `(${app.unread}) ` : ""}${app.active.title} — Orbimail`).catch(() => {});
   });
@@ -193,7 +204,8 @@
       ...([["right", tr("Message à droite")], ["bottom", tr("Message en dessous")], ["none", tr("Message dans un onglet")]] as const).map(([id, label]) => ({ label, checked: app.prefs.layout === id, action: () => app.set("layout", id) })), { sep: true },
       { label: tr("Grouper par conversation"), checked: app.prefs.threaded, action: () => { app.set("threaded", !app.prefs.threaded); mail.load(); } }, { label: tr("Panneau de la personne"), checked: app.prefs.person, action: () => app.set("person", !app.prefs.person) }, { sep: true },
       { ...it("sidebar", tr("Barre latérale")), checked: app.prefs.sidebar } as MenuItem, { label: tr("Barre d'outils"), checked: app.prefs.toolbar && !theme.modern, disabled: theme.modern, action: () => app.set("toolbar", !app.prefs.toolbar) }, { label: tr("Barre d'état"), checked: app.prefs.statusbar, action: () => app.set("statusbar", !app.prefs.statusbar) }, { sep: true },
-      ...UI_THEMES.map((t) => ({ label: tr("Thème : {name}", { name: t.label }), checked: app.prefs.uiTheme === t.id, action: () => app.set("uiTheme", t.id) })), { sep: true },
+      { label: tr("Style moderne"), checked: theme.modern, action: switchForm },
+      ...UI_THEMES.filter((t) => t.modern === theme.modern).map((t) => ({ label: tr("Thème : {name}", { name: t.label }), checked: app.prefs.uiTheme === t.id, action: () => app.set("uiTheme", t.id) })), { sep: true },
       it("fullscreen", tr("Plein écran"), "view"),
     ] },
     { label: tr("Outils"), items: () => [

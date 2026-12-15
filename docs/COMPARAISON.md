@@ -24,7 +24,7 @@
 | Catégories de la boîte de réception | **non** ; étiquettes, règles et dossiers intelligents |
 | Suppression des messages en double | **non** ; contacts seulement |
 | Import direct d'Outlook ou de Thunderbird | **non** ; fichiers mbox, eml, ics, vcf et csv |
-| Éditeur de thèmes | **non** ; dix thèmes fournis |
+| Éditeur de thèmes | **non** ; huit palettes fournies, dont six à la fois en style classique et en style moderne |
 | Applications mobiles | **non** |
 
 ## Repris de Thunderbird et de Betterbird

@@ -1,21 +1,7 @@
 // Preferences of the interface, kept by the backend (one JSON object, saved with the store).
-import { tr } from "./i18n.svelte";
 import type { LangPref } from "./i18n.svelte";
 import type { KeyMap } from "./shortcuts";
-
-export type UiTheme = "modern" | "modern-light" | "modern-dark" | "system" | "light" | "dark" | "graphite" | "graphite-light" | "cyber" | "ascii";
-export const UI_THEMES: { id: UiTheme; label: string }[] = [
-  { id: "modern", get label() { return tr("Moderne"); } },
-  { id: "modern-light", get label() { return tr("Moderne clair"); } },
-  { id: "modern-dark", get label() { return tr("Moderne sombre"); } },
-  { id: "system", get label() { return tr("Système"); } },
-  { id: "light", get label() { return tr("Crème"); } },
-  { id: "dark", get label() { return tr("Brun"); } },
-  { id: "graphite", get label() { return tr("Gris sombre"); } },
-  { id: "graphite-light", get label() { return tr("Gris clair"); } },
-  { id: "cyber", get label() { return "Cyberpunk"; } },
-  { id: "ascii", get label() { return "ASCII"; } },
-];
+import type { UiTheme } from "./themes";
 
 export interface Quiet {
   on: boolean;

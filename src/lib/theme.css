@@ -312,7 +312,7 @@
   box-shadow: none !important;
   text-shadow: none !important;
 }
-:root[data-skin="ascii"] :is(button, input, select, textarea, .modal, fieldset) {
+:root[data-skin="ascii"]:not([data-form]) :is(button, input, select, textarea, .modal, fieldset) {
   border-style: solid;
   background-image: none !important;
 }

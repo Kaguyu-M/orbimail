@@ -4,7 +4,8 @@
   import { i18n, resolveLang, tr, type LangPref } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import Modal from "./Modal.svelte";
-  import { UI_THEMES, type Quiet } from "./prefs";
+  import type { Quiet } from "./prefs";
+  import { UI_THEMES } from "./themes";
   import RulesPanel from "./RulesPanel.svelte";
   import { ACTIONS, comboOf, keysOf, label, type ActionId } from "./shortcuts";
   import TextsPanel from "./TextsPanel.svelte";
@@ -97,7 +98,7 @@
     {#if at === "general"}
       <fieldset><legend>{tr("Apparence")}</legend>
         <div class="row"><span>{tr("Langue")}</span><select value={p.lang} onchange={(e) => lang(e.currentTarget.value)}><option value="auto">{tr("Celle du système")}</option><option value="fr">Français</option><option value="en">English</option></select>
-          <span>{tr("Thème")}</span><select bind:value={p.uiTheme} onchange={save}>{#each UI_THEMES as t (t.id)}<option value={t.id}>{t.label}</option>{/each}</select></div>
+          <span>{tr("Thème")}</span><select bind:value={p.uiTheme} onchange={save}>{#each [true, false] as modern (modern)}<optgroup label={modern ? tr("Style moderne") : tr("Style classique")}>{#each UI_THEMES.filter((t) => t.modern === modern) as t (t.id)}<option value={t.id}>{t.label}</option>{/each}</optgroup>{/each}</select></div>
         <div class="row"><span>{tr("Lignes de la liste")}</span><select bind:value={p.density} onchange={save}><option value="compact">{tr("Serrées")}</option><option value="normal">{tr("Normales")}</option><option value="large">{tr("Hautes")}</option></select>
           <span>{tr("Message affiché")}</span><select bind:value={p.layout} onchange={save}><option value="right">{tr("À droite")}</option><option value="bottom">{tr("En dessous")}</option><option value="none">{tr("Dans un onglet")}</option></select></div>
         {@render chk("threaded", tr("Grouper par conversation"))}{@render chk("groups", tr("Titres par date dans la liste"))}

@@ -20,7 +20,7 @@ Thunderbird et Betterbird, et l'apparence d'[Orbiterm](https://github.com/Kaguyu
 | Contacts | CardDAV et carnets locaux, listes de diffusion, fusion des doublons, anniversaires, import vCard et CSV |
 | Autres | notes, toutes les pièces jointes en une vue, flux RSS / Atom, Teams / Slack / WhatsApp Web en onglets |
 | Données | import et export (mbox, eml, ics, vcf, csv), sauvegarde automatique, restauration |
-| Apparence | français et anglais, style épuré « Moderne » (clair ou sombre), ou style classique crème, brun, gris, cyberpunk, ASCII |
+| Apparence | français et anglais, style moderne épuré ou style classique, chacun en crème, brun, gris clair, gris sombre, cyberpunk ou ASCII ; violet clair ou sombre en moderne |
 
 Ce qui manque par rapport à eM Client, Thunderbird et Betterbird : [`docs/COMPARAISON.md`](docs/COMPARAISON.md).
 

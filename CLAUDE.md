@@ -10,8 +10,9 @@ Fonctionnalités : `README.md` ; écarts avec les autres clients : `docs/COMPARA
   `src/lib/i18n-en.ts` ; côté Rust `tr!("français", "English")`. `npm run i18n` doit afficher 0 problème.
 - `README.md` et `README.en.md` changent ensemble.
 - Commits : auteur `Kaguyu-M <213601983+Kaguyu-M@users.noreply.github.com>`, jamais une autre adresse.
-- Style « Moderne » : couleurs et formes dans `src/lib/modern.css`, icônes dans `icons-line.ts`, différences de disposition sous
-  `theme.modern` (colonne d'icônes, pas de barre d'outils). Vérifier chaque écran dans un thème classique **et** dans Moderne.
+- Thème = palette (`data-skin`, `data-theme`) + forme (`data-form`), liste dans `src/lib/themes.ts`. Forme moderne : `modern-base.css`
+  (commun avec Orbiterm), `modern.css` (vues d'Orbimail), `icons-line.ts`, disposition sous `theme.modern` ; règles et reprise dans
+  Orbiterm : `docs/STYLE_MODERNE.md`. Vérifier chaque écran dans un thème classique, un moderne **et** ASCII moderne.
 - Pas d'assistant IA pour l'instant (décision de l'utilisateur).
 - Ne pas modifier les thèmes crème et brun. Paquets : pas d'AppImage.
 

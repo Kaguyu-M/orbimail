@@ -20,7 +20,7 @@ whose look comes from [Orbiterm](https://github.com/Kaguyu-M/orbiterm).
 | Contacts | CardDAV and local address books, mailing lists, duplicate merging, birthdays, vCard and CSV import |
 | Others | notes, all attachments in one view, RSS / Atom feeds, Teams / Slack / WhatsApp Web in tabs |
 | Data | import and export (mbox, eml, ics, vcf, csv), automatic backup, restore |
-| Look | French and English, a clean "Modern" style (light or dark), or the classic style in cream, brown, grey, cyberpunk, ASCII |
+| Look | French and English, a clean modern style or the classic style, each in cream, brown, light grey, dark grey, cyberpunk or ASCII; light or dark violet in the modern style |
 
 What is missing compared with eM Client, Thunderbird and Betterbird: [`docs/COMPARAISON.md`](docs/COMPARAISON.md) (in French).
 
