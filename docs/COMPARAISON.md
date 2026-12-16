@@ -1,6 +1,6 @@
 # Orbimail et les autres clients
 
-État après la version 0.1.1.
+État après la version 0.1.2.
 
 ## Repris d'eM Client
 

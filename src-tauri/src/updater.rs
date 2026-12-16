@@ -20,7 +20,7 @@ const RELEASES: &str = "https://github.com/Kaguyu-M/orbimail/releases";
 /// Ed25519 public key (base64) of the publications, whose private half is a secret of the
 /// repository (see scripts/cle-de-signature.mjs). Empty: nothing can be verified, so nothing is
 /// installed from here and the user is sent to the page of the publication.
-const SIGNING_KEY: &str = "";
+const SIGNING_KEY: &str = "BYUcbOUjcwNDHgbIezxOxV7skANv85QybT7ioFnrmlw=";
 
 const CAN_VERIFY: bool = SIGNING_KEY.len() == 44;
 
