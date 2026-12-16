@@ -1,6 +1,6 @@
 [package]
 name = "orbimail"
-version = "0.1.0"
+version = "0.1.1"
 description = "Orbimail - mail, calendar and contacts client"
 authors = ["Kaguyu-M"]
 license = "MIT"
