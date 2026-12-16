@@ -27,11 +27,6 @@ export const STEPS = [
       await until("la marche à suivre", () => all(".modal ol li").length >= 4 && all(".modal .g input").length === fields);
       await click("Annuler", ".modal button"); await until("la fermeture", () => !one(".modal"));
     }`)],
-  ["Reprendre le courrier de Thunderbird", (t) => t.eval(`
-    await click("Venir de Thunderbird ou d'Outlook"); await click("Thunderbird — essai", ".modal button");
-    await until("les dossiers trouvés", () => all(".modal .list label").length === 2 && text(one(".modal")).includes("luc@exemple.invalid"));
-    await click("Importer", ".modal footer button"); await until("la fin de l'import", () => text(one(".modal")).includes("Import terminé"));
-    await click("Fermer", ".modal footer button"); await view("2025"); await row("Facture reprise");`)],
   ["Ajouter un compte (courrier, agenda, contacts)", (t) => t.eval(`
     await click("Ajouter un compte");
     const i = await until("la fenêtre du compte", () => { const l = all(".modal input"); return l.length > 2 && l; });
@@ -134,10 +129,33 @@ export const STEPS = [
       if (!all(".tree button.row").some(shown)) key("1", "Digit1", { altKey: true });
       await view("Réception"); await row("Essai ${t.mark}");`);
   }],
+  ["Chiffrer la copie locale, redémarrer, revenir en clair", async (t) => {
+    const security = `key(",", "Comma", { ctrlKey: true }); await click("Sécurité", ".modal .tabs button");`;
+    await t.eval(security + `await click("Chiffrer la copie locale…", ".modal button"); await click("Chiffrer", ".modal footer button");
+      await until("la clé de secours", () => /^([0-9A-F]{4}-){15}[0-9A-F]{4}/.test(text(one(".modal .info"))), 60000);
+      one(".modal .info").closest(".modal").querySelector("footer button.primary").click(); await button("Ne plus chiffrer…");`);
+    await t.reopen();
+    await t.eval(`await until("l'interface", () => one("button")); if (!(await inv("vault_on"))) throw new Error("la copie n'est plus chiffrée");
+      if (!all(".tree button.row").some(shown)) key("1", "Digit1", { altKey: true });
+      await view("Réception"); await row("Essai ${t.mark}"); ` + security + `
+      await click("Ne plus chiffrer…", ".modal button"); await click("Ne plus chiffrer", ".modal footer button.primary, .modal footer button.danger");
+      await button("Chiffrer la copie locale…"); if (await inv("vault_on")) throw new Error("toujours chiffrée");
+      await click("Fermer", ".modal button"); await row("Essai ${t.mark}");`);
+  }],
   ["Retirer le compte, sans laisser le mot de passe", (t) => t.eval(`
     const l = (await inv("boot")).accounts.filter((a) => a.kind !== "local"); if (!l.length) throw new Error("aucun compte à retirer");
     for (const a of l) { await inv("account_delete", { id: a.id });
       const kept = await inv("account_save", { account: a, password: null, smtpPassword: null, test: true }).then(() => true, () => false);
       if (kept) { await inv("account_delete", { id: a.id }); throw new Error("mot de passe resté dans le trousseau"); } }
     if ((await inv("boot")).accounts.some((a) => a.kind !== "local")) throw new Error("compte toujours présent");`)],
+  // last: what it imports would be in the way of the other steps
+  ["Reprendre le courrier de Thunderbird", async (t) => {
+    await t.eval(`setTimeout(() => location.reload(), 50);`); await t.pause(2500);
+    await t.eval(`await button("Ajouter un compte"); key(",", "Comma", { ctrlKey: true });
+    await click("Avancé", ".modal .tabs button"); await click("Venir de Thunderbird ou d'Outlook…", ".modal button"); await click("Thunderbird — essai", ".modal button");
+    await until("les dossiers trouvés", () => all(".modal .list label").length === 2 && text(one(".modal")).includes("luc@exemple.invalid"));
+    await click("Importer", ".modal footer button"); await until("la fin de l'import", () => text(one(".modal")).includes("Import terminé"));
+    await click("Fermer", ".modal footer button"); await view("2025"); await row("Facture reprise");
+    await inv("account_delete", { id: "local" }); if ((await inv("boot")).accounts.length) throw new Error("dossiers locaux toujours là");`);
+  }],
 ];

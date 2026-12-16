@@ -80,6 +80,7 @@ from!(zip::result::ZipError, Other);
 from!(tauri::Error, Other);
 from!(url::ParseError, Config);
 from!(pgp::errors::Error, Crypto);
+from!(der::Error, Crypto);
 
 impl From<async_imap::error::Error> for AppError {
     fn from(e: async_imap::error::Error) -> Self {

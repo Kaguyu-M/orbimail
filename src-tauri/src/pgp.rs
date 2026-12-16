@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use crate::db::{Db, now};
 use crate::error::{AppError, AppResult};
+use crate::mime::Part;
 use crate::secrets;
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,7 +156,7 @@ fn sign_detached(k: &SignedSecretKey, pass: &str, data: &[u8]) -> AppResult<Stri
 }
 
 /// Line ends as the standard wants them for a signed part.
-fn crlf(b: &[u8]) -> Vec<u8> {
+pub fn crlf(b: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len() + 64);
     for (i, &c) in b.iter().enumerate() {
         if c == b'\n' && (i == 0 || b[i - 1] != b'\r') {
@@ -171,7 +172,7 @@ fn part(mime: &str, body: String) -> SinglePart {
 }
 
 /// Encrypts (for the recipients and the sender) and / or signs a MIME part.
-pub fn wrap(db: &Db, me: &str, to: &[String], encrypt: bool, sign: bool, body: Vec<u8>) -> AppResult<MultiPart> {
+pub fn wrap(db: &Db, me: &str, to: &[String], encrypt: bool, sign: bool, body: Vec<u8>) -> AppResult<Part> {
     if !encrypt {
         let (k, pass) = my_key(db, me)?;
         // the signed bytes must travel unchanged: the signature is made on exactly what lettre
@@ -179,9 +180,11 @@ pub fn wrap(db: &Db, me: &str, to: &[String], encrypt: bool, sign: bool, body: V
         let p = raw_part(&crlf(&body));
         let out = p.formatted();
         let sig = sign_detached(&k, &pass, out.strip_suffix(b"\r\n").unwrap_or(&out))?;
-        return Ok(MultiPart::signed("application/pgp-signature".into(), "pgp-sha256".into())
-            .singlepart(p)
-            .singlepart(part("application/pgp-signature; name=\"signature.asc\"", sig)));
+        return Ok(Part::Many(
+            MultiPart::signed("application/pgp-signature".into(), "pgp-sha256".into())
+                .singlepart(p)
+                .singlepart(part("application/pgp-signature; name=\"signature.asc\"", sig)),
+        ));
     }
     let mut keys = vec![];
     let mut missing = vec![];
@@ -208,13 +211,15 @@ pub fn wrap(db: &Db, me: &str, to: &[String], encrypt: bool, sign: bool, body: V
         b.sign(&k.primary_key, Password::from(pass.as_str()), HashAlgorithm::Sha256);
     }
     let armor = b.to_armored_string(OsRng, ArmorOptions::default())?;
-    Ok(MultiPart::encrypted("application/pgp-encrypted".into())
-        .singlepart(part("application/pgp-encrypted", "Version: 1\r\n".into()))
-        .singlepart(part("application/octet-stream; name=\"encrypted.asc\"", armor)))
+    Ok(Part::Many(
+        MultiPart::encrypted("application/pgp-encrypted".into())
+            .singlepart(part("application/pgp-encrypted", "Version: 1\r\n".into()))
+            .singlepart(part("application/octet-stream; name=\"encrypted.asc\"", armor)),
+    ))
 }
 
 /// Part already formatted (headers + body), put back as a lettre part byte for byte.
-fn raw_part(data: &[u8]) -> SinglePart {
+pub fn raw_part(data: &[u8]) -> SinglePart {
     use lettre::message::{Body, header::ContentTransferEncoding};
     let cut = data.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4).unwrap_or(0);
     let (head, body) = data.split_at(cut);

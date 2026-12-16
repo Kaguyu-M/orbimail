@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, type KeyInfo } from "./api";
+  import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+  import { api, type CertInfo, type KeyInfo, type SpamState } from "./api";
   import { app } from "./app.svelte";
   import { i18n, resolveLang, tr, type LangPref } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
@@ -21,10 +22,24 @@
   let auto = $state(false);
   let secret = $state("");
   let keys: KeyInfo[] = $state([]);
+  let certs: CertInfo[] = $state([]);
+  let vault = $state(false);
+  let working = $state(false);
+  let junk: SpamState | null = $state(null);
+  let tkey = $state("");
+  let hasKey = $state(false);
   let texts: "template" | "quicktext" = $state("template");
   $effect(() => {
     if (at === "general") api.autostart().then((x) => (auto = x), () => {});
-    if (at === "security") api.pgpList().then((x) => (keys = x), () => {});
+    if (at === "read") {
+      api.spamState().then((x) => (junk = x), () => {});
+      api.secretHas("translate-key").then((x) => (hasKey = x), () => {});
+    }
+    if (at === "security") {
+      api.pgpList().then((x) => (keys = x), () => {});
+      api.smimeList().then((x) => (certs = x), () => {});
+      api.vaultOn().then((x) => (vault = x), () => {});
+    }
   });
   async function lang(v: string) {
     p.lang = v as LangPref;
@@ -83,12 +98,40 @@
     const n = await app.run(() => api.pgpImport(t, pass));
     if (n !== undefined) (app.toast(tr("{n} clé(s) importée(s).", { n })), (keys = await api.pgpList()));
   }
+  // ---- S/MIME
+  async function importCert() {
+    const path = await openDialog({ filters: [{ name: tr("Certificats"), extensions: ["p12", "pfx", "cer", "crt", "pem", "der", "p7b"] }] });
+    if (typeof path !== "string") return;
+    const own = /\.(p12|pfx)$/i.test(path);
+    const pass = own ? await app.askText(tr("Importer un certificat"), tr("Mot de passe du fichier"), "", "password") : "";
+    if (pass === null) return;
+    const n = await app.run(() => api.smimeImport(path, pass));
+    if (n !== undefined) (app.toast(tr("{n} certificat(s) importé(s).", { n })), (certs = await api.smimeList()));
+  }
+  async function exportCert(c: CertInfo) {
+    const path = await saveDialog({ defaultPath: `${c.email.split(" ")[0] || "certificat"}.pem`, filters: [{ name: tr("Certificats"), extensions: ["pem"] }] });
+    if (path && (await app.run(async () => (await api.smimeExport(c.fpr, path), true)))) app.toast(tr("Certificat enregistré."));
+  }
+  // ---- local copy
+  const showKey = (k: string) => (app.info = { title: tr("Clé de secours"), text: `${k}\n\n${tr("Notez cette clé et gardez-la ailleurs que sur cet ordinateur. Elle est demandée si le trousseau du système la perd, ou pour restaurer une sauvegarde sur un autre ordinateur. Personne ne peut la retrouver pour vous.")}` });
+  async function toggleVault() {
+    const ok = vault
+      ? await app.confirm(tr("Remettre la copie locale en clair ? Les sauvegardes déjà faites restent chiffrées : gardez la clé de secours pour les ouvrir."), tr("Ne plus chiffrer"))
+      : await app.confirm(tr("Chiffrer tout ce qu'Orbimail garde sur cet ordinateur : messages, agendas, contacts ? La clé est rangée dans le trousseau du système et une clé de secours va s'afficher. Les sauvegardes automatiques déjà faites, en clair, sont remplacées par une nouvelle."), tr("Chiffrer"));
+    if (!ok) return;
+    working = true;
+    const k = await app.run(() => api.vaultSet(!vault));
+    working = false;
+    vault = await api.vaultOn();
+    if (k) showKey(k);
+    else if (k === "") app.toast(tr("La copie locale n'est plus chiffrée."));
+  }
   const sc = $derived(ACTIONS);
 </script>
 
 <svelte:window onkeydowncapture={caught} />
 
-{#snippet chk(k: "threaded" | "groups" | "darkMail" | "confirmDelete" | "plain" | "spell" | "attachWarn" | "signReply" | "close_to_tray" | "updateCheck", text: string)}
+{#snippet chk(k: "threaded" | "groups" | "darkMail" | "confirmDelete" | "plain" | "spell" | "attachWarn" | "signReply" | "spam_filter" | "close_to_tray" | "updateCheck", text: string)}
   <label class="chk"><input type="checkbox" bind:checked={p[k]} onchange={save} /> {text}</label>
 {/snippet}
 
@@ -129,6 +172,18 @@
         <div class="row"><span>{tr("Images distantes")}</span><select bind:value={p.images} onchange={save}><option value="ask">{tr("Bloquées, affichées à la demande")}</option><option value="always">{tr("Toujours affichées (les mouchards restent bloqués)")}</option></select></div>
         {#if p.images_from.length}<div class="chips">{#each p.images_from as x (x)}<span>{x}<button aria-label={tr("Retirer")} onclick={() => { p.images_from = p.images_from.filter((y) => y !== x); save(); }}>×</button></span>{/each}</div>{/if}
       </fieldset>
+      <fieldset><legend>{tr("Antispam")}</legend>
+        {@render chk("spam_filter", tr("Ranger les indésirables selon ce qu'Orbimail a appris de vous"))}
+        <p class="muted">{tr("Il apprend quand vous classez un message en indésirable, l'en retirez ou l'archivez. Les personnes à qui vous avez écrit ne sont jamais filtrées. Rien ne quitte cet ordinateur.")}</p>
+        {#if junk}<p>{tr("Appris : {spam} indésirable(s), {ham} message(s) voulu(s).", { spam: junk.spam, ham: junk.ham })}{junk.ready ? "" : " " + tr("Il en faut 20 de chaque pour commencer.")}</p>{/if}
+        <div class="row"><button disabled={working} onclick={async () => { working = true; junk = (await app.run(() => api.spamLearn())) ?? junk; working = false; }}>{working ? tr("En cours…") : tr("Apprendre des dossiers existants")}</button><button disabled={working || !junk || !(junk.spam + junk.ham)} onclick={async () => { if (await app.confirm(tr("Oublier tout ce que l'antispam a appris ?"), tr("Oublier"))) { await app.run(() => api.spamForget()); junk = await api.spamState(); } }}>{tr("Tout oublier…")}</button></div>
+      </fieldset>
+      <fieldset><legend>{tr("Traduction")}</legend>
+        <p class="muted">{tr("Le texte d'un message n'est envoyé au service choisi que lorsque vous cliquez sur « Traduire ». Les images et les pièces jointes ne partent jamais.")}</p>
+        <div class="row"><span>{tr("Service")}</span><select bind:value={p.translate} onchange={save}><option value="">{tr("Aucun")}</option><option value="deepl">DeepL</option><option value="libre">LibreTranslate</option></select></div>
+        {#if p.translate === "libre"}<div class="row"><span>{tr("Adresse du serveur")}</span><input bind:value={p.translate_url} onchange={save} placeholder="https://…" spellcheck="false" /></div>{/if}
+        {#if p.translate}<div class="row"><span>{tr("Clé du service")}</span><input type="password" bind:value={tkey} autocomplete="off" placeholder={hasKey ? tr("enregistrée dans le trousseau") : p.translate === "libre" ? tr("facultative") : ""} /><button disabled={!tkey.trim() && !hasKey} onclick={async () => { const v = tkey; await saveSecret("translate-key", v); tkey = ""; hasKey = await api.secretHas("translate-key"); }}>{tkey.trim() || !hasKey ? tr("Enregistrer") : tr("Effacer")}</button>{#if p.translate === "deepl"}<button onclick={() => app.openLink("https://www.deepl.com/your-account/keys")}>{tr("Obtenir")}</button>{/if}</div>{/if}
+      </fieldset>
     {:else if at === "write"}
       <fieldset><legend>{tr("Rédaction")}</legend>
         <div class="row"><span>{tr("Annuler l'envoi pendant")}</span><select bind:value={p.undo_seconds} onchange={save}>{#each [0, 5, 10, 20, 30, 60] as n (n)}<option value={n}>{n ? tr("{n} secondes", { n }) : tr("Envoi immédiat")}</option>{/each}</select></div>
@@ -148,6 +203,18 @@
         <div class="row"><span>{tr("Rappel par défaut")}</span><select bind:value={p.reminder} onchange={save}><option value={-1}>{tr("Aucun rappel")}</option>{#each [0, 5, 10, 15, 30, 60, 1440] as m (m)}<option value={m}>{m ? tr("{n} minutes avant", { n: m }) : tr("À l'heure")}</option>{/each}</select></div>
       </fieldset>
     {:else if at === "security"}
+      <fieldset><legend>{tr("Copie locale")}</legend>
+        <p class="muted">{vault ? tr("Les messages, agendas et contacts gardés sur cet ordinateur sont chiffrés (AES-256), ainsi que les sauvegardes.") : tr("Les messages, agendas et contacts gardés sur cet ordinateur ne sont pas chiffrés : quiconque ouvre votre session ou lit votre disque peut les lire.")}</p>
+        <div class="row"><button disabled={working} onclick={toggleVault}>{working ? tr("En cours…") : vault ? tr("Ne plus chiffrer…") : tr("Chiffrer la copie locale…")}</button>{#if vault}<button onclick={async () => { const k = await app.run(() => api.vaultKey()); if (k) showKey(k); }}>{tr("Voir la clé de secours")}</button>{/if}</div>
+      </fieldset>
+      <fieldset><legend>{tr("Certificats S/MIME")}</legend>
+        {#each certs as c (c.fpr)}
+          <div class="acc"><Icon name={c.secret ? "key" : "lock"} size={20} /><div><b>{c.email.split(" ").join(", ")}</b><div class="muted">{c.secret ? tr("votre certificat") : tr("correspondant")} · {tr("délivré par {name}", { name: c.issuer })} · <span class:bad={c.ends * 1000 < Date.now()}>{c.ends * 1000 < Date.now() ? tr("expiré le {date}", { date: date(c.ends).toLocaleDateString() }) : tr("valable jusqu'au {date}", { date: date(c.ends).toLocaleDateString() })}</span></div></div>
+            <button onclick={() => exportCert(c)}>{tr("Enregistrer…")}</button>
+            <button title={tr("Supprimer")} onclick={async () => { if (await app.confirm(c.secret ? tr("Supprimer votre certificat ? Les messages chiffrés pour lui deviendront illisibles.") : tr("Supprimer le certificat de « {name} » ?", { name: c.email }))) { await app.run(() => api.smimeDelete(c.fpr)); certs = await api.smimeList(); } }}><Icon name="trash" size={14} /></button></div>
+        {:else}<p class="muted">{tr("Aucun certificat. Importez le vôtre (fichier .p12 ou .pfx remis par votre entreprise ou une autorité) ; ceux de vos correspondants s'ajoutent seuls quand ils vous écrivent un message signé.")}</p>{/each}
+        <div class="row"><button onclick={importCert}>{tr("Importer un certificat…")}</button></div>
+      </fieldset>
       <fieldset><legend>{tr("Clés OpenPGP")}</legend>
         {#each keys as k (k.fpr)}
           <div class="acc"><Icon name={k.secret ? "key" : "lock"} size={20} /><div><b>{k.uid}</b><div class="muted mono">{k.fpr.slice(-16).toUpperCase()} · {date(k.created).toLocaleDateString()} · {k.secret ? tr("votre clé") : tr("correspondant")}</div></div>

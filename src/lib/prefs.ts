@@ -36,6 +36,11 @@ export const DEFAULTS = {
   afterMove: "next",
   images: "ask",
   images_from: [] as string[],
+  /** junk filter that learns */
+  spam_filter: false,
+  /** translation service: none, "deepl" or "libre" */
+  translate: "" as "" | "deepl" | "libre",
+  translate_url: "",
   darkMail: false,
   confirmDelete: false,
   undo_seconds: 10,

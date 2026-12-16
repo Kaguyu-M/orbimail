@@ -36,6 +36,7 @@
   import Toolbar, { type ToolButton } from "$lib/Toolbar.svelte";
   import { emptyContact } from "$lib/api";
   import { hm } from "$lib/when";
+  import Locked from "$lib/Locked.svelte";
   // after the components: the global styles keep coming after theirs
   import "$lib/theme.css";
   import "$lib/modern-base.css";
@@ -43,12 +44,14 @@
 
   let list: MsgList | undefined = $state();
   let failed = $state("");
+  let locked = $state("");
 
   onMount(() => {
-    app.boot().then(
-      () => mail.load(),
-      (e) => (failed = e?.message ?? String(e)),
-    );
+    const fail = (e: { message?: string }) => void (failed = e?.message ?? String(e));
+    api.vaultLocked().then((why) => {
+      if (why) locked = why;
+      else app.boot().then(() => mail.load(), fail);
+    }, fail);
   });
   // the list follows the store
   $effect(() => {
@@ -156,7 +159,7 @@
   const LIST_ONLY: ActionId[] = ["next", "prev", "open"];
   const WRITING: ActionId[] = ["send", "sendLater"];
   function key(e: KeyboardEvent) {
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || locked) return;
     const a = actionOf(app.prefs.keys, e);
     const t = e.target as HTMLElement | null;
     const typing = t instanceof HTMLElement && !!t.closest("input:not([type=checkbox],[type=radio]),textarea,select,[contenteditable]");
@@ -211,7 +214,7 @@
       it("fullscreen", tr("Plein écran"), "view"),
     ] },
     { label: tr("Outils"), items: () => [
-      { label: tr("Règles…"), icon: "rule", action: () => (app.settings = "rules") }, { label: tr("Actions rapides…"), icon: "bolt", action: () => (app.settings = "quick") }, { label: tr("Signatures…"), icon: "sign", action: () => (app.settings = "signatures") }, { label: tr("Modèles et textes rapides…"), icon: "draft", action: () => (app.settings = "texts") }, { label: tr("Clés OpenPGP…"), icon: "key", action: () => (app.settings = "security") }, { sep: true },
+      { label: tr("Règles…"), icon: "rule", action: () => (app.settings = "rules") }, { label: tr("Actions rapides…"), icon: "bolt", action: () => (app.settings = "quick") }, { label: tr("Signatures…"), icon: "sign", action: () => (app.settings = "signatures") }, { label: tr("Modèles et textes rapides…"), icon: "draft", action: () => (app.settings = "texts") }, { label: tr("Chiffrement et certificats…"), icon: "key", action: () => (app.settings = "security") }, { sep: true },
       { label: tr("Comptes…"), icon: "mail", action: () => (app.settings = "accounts") }, it("settings", tr("Paramètres…"), "settings"),
     ] },
     { label: tr("Aide"), items: () => [
@@ -277,7 +280,8 @@
 
 <svelte:window onkeydown={key} oncontextmenu={(e) => !(e.target as HTMLElement).closest("input,textarea") && e.preventDefault()} />
 
-<div class="app">
+{#if locked}<Locked reason={locked} />{/if}
+<div class="app" class:gone={!!locked}>
   {#if theme.modern ? menuShown : app.prefs.menubar}<MenuBar {menus} />{/if}
   {#if app.prefs.toolbar && !theme.modern}<Toolbar {left} {right} />{/if}
   <div class="work">
@@ -382,6 +386,7 @@
   .many { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
   .bt { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
   .sm { white-space: pre-wrap; font-size: 12px; text-align: center; margin-top: 10px; }
+  .gone { display: none; }
   .fail { padding: 30px; color: var(--danger); user-select: text; }
   footer { display: flex; align-items: center; gap: 12px; height: 22px; padding: 0 10px; background: var(--chrome); border-top: 1px solid var(--chrome-border); font-size: 12px; flex: 0 0 auto; }
   footer button { border: none; background: none; padding: 0 4px; font-size: 12px; border-radius: 0; }

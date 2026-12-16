@@ -15,7 +15,7 @@ use crate::db::{Db, now};
 use crate::engine::{Action, Engine};
 use crate::error::{AppError, AppResult};
 use crate::model::*;
-use crate::{clean, dav, feeds, imap, mime, oauth, pgp, pop3, reader, secrets, transfer};
+use crate::{clean, dav, feeds, imap, mime, oauth, pgp, pop3, reader, secrets, smime, spam, transfer, translate};
 
 pub type Eng<'a> = State<'a, Arc<Engine>>;
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
@@ -51,7 +51,7 @@ pub async fn prefs_save(e: Eng<'_>, prefs: Value) -> AppResult<()> {
 /// Secrets that are not those of an account: OAuth application secrets.
 #[tauri::command]
 pub async fn secret_set(id: String, value: String) -> AppResult<()> {
-    if !id.starts_with("oauth-secret-") {
+    if !id.starts_with("oauth-secret-") && id != translate::SECRET {
         return Err(AppError::Config(id));
     }
     if value.is_empty() { secrets::delete_password(&id) } else { secrets::set_password(&id, &value) }
@@ -59,7 +59,7 @@ pub async fn secret_set(id: String, value: String) -> AppResult<()> {
 
 #[tauri::command]
 pub async fn secret_has(id: String) -> bool {
-    (id.starts_with("oauth-secret-") || id.ends_with("#oauth")) && secrets::saved_password(&id).is_some()
+    (id.starts_with("oauth-secret-") || id == translate::SECRET || id.ends_with("#oauth")) && secrets::saved_password(&id).is_some()
 }
 
 // ---- accounts
@@ -339,7 +339,49 @@ pub async fn msg_source(e: Eng<'_>, id: i64) -> AppResult<String> {
 
 #[tauri::command]
 pub async fn msg_act(e: Eng<'_>, ids: Vec<i64>, action: Action) -> AppResult<()> {
+    // what the user does with a message teaches the junk filter
+    let junk = |id: i64| e.db.folder(id).map(|f| f.role == "junk").unwrap_or(false);
+    let gone = matches!(action.kind.as_str(), "move") && e.db.folder(action.folder_id).is_ok_and(|f| f.role == "trash");
+    let to_junk = action.kind == "junk" || (action.kind == "move" && junk(action.folder_id));
+    for m in e.db.msgs(&ids)? {
+        let spam = match action.kind.as_str() {
+            "junk" | "move" if to_junk => true,
+            "notjunk" | "archive" => false,
+            "move" if !gone && junk(m.folder_id) => false,
+            _ => break,
+        };
+        if let Err(x) = spam::learn(&e.db, &m, spam) {
+            log::warn!("junk filter: {x}");
+        }
+    }
     e.act(&ids, &action).await
+}
+
+#[tauri::command]
+pub async fn spam_state(e: Eng<'_>) -> AppResult<spam::State> {
+    spam::state(&e.db)
+}
+#[tauri::command]
+pub async fn spam_learn(e: Eng<'_>) -> AppResult<spam::State> {
+    let x = e.inner().clone();
+    tokio::task::spawn_blocking(move || spam::learn_from_folders(&x.db)).await.map_err(|x| AppError::Other(x.to_string()))?
+}
+#[tauri::command]
+pub async fn spam_forget(e: Eng<'_>) -> AppResult<()> {
+    spam::forget(&e.db)
+}
+
+/// Messages present several times in a folder, or in those of an account (folder 0).
+#[tauri::command]
+pub async fn dupes(e: Eng<'_>, account: String, folder: i64) -> AppResult<Vec<i64>> {
+    e.db.dupes(&account, folder)
+}
+
+/// Translation of a message into the language of the interface, by the service the user set up.
+#[tauri::command]
+pub async fn msg_translate(e: Eng<'_>, id: i64, images: bool, to: String) -> AppResult<translate::Translation> {
+    let r = reader::read(&e.db, id, images).await?;
+    translate::translate(&e.db, &r.html, &to).await
 }
 
 #[tauri::command]
@@ -591,6 +633,7 @@ pub async fn draft_from(e: Eng<'_>, id: i64, mode: String) -> AppResult<Draft> {
         }
     }
     d.encrypt = matches!(r.crypto.as_str(), "encrypted" | "both");
+    d.smime = d.encrypt && r.smime;
     let head = tr!("Le {when}, {} a écrit :", "On {when}, {} wrote:", esc(&r.row.from.display()));
     d.html = format!("<p><br></p><div class=\"orbi-quote\"><p>{head}</p><blockquote style=\"margin:0 0 0 8px;padding-left:10px;border-left:2px solid #c9bda6\">{}</blockquote></div>", r.html);
     Ok(d)
@@ -822,6 +865,31 @@ pub async fn pgp_missing(e: Eng<'_>, to: Vec<String>) -> AppResult<Vec<String>> 
     Ok(to.into_iter().filter(|t| !mime::mailbox(t).is_ok_and(|m| pgp::has_key(&e.db, m.email.as_ref()))).collect())
 }
 
+// ---- S/MIME
+
+#[tauri::command]
+pub async fn smime_list(e: Eng<'_>) -> AppResult<Vec<smime::CertInfo>> {
+    smime::list(&e.db)
+}
+#[tauri::command]
+pub async fn smime_import(e: Eng<'_>, path: PathBuf, pass: String) -> AppResult<usize> {
+    let x = e.inner().clone();
+    tokio::task::spawn_blocking(move || smime::import(&x.db, &std::fs::read(path)?, &pass)).await.map_err(|x| AppError::Crypto(x.to_string()))?
+}
+#[tauri::command]
+pub async fn smime_export(e: Eng<'_>, fpr: String, path: PathBuf) -> AppResult<()> {
+    Ok(std::fs::write(path, smime::export(&e.db, &fpr)?)?)
+}
+#[tauri::command]
+pub async fn smime_delete(e: Eng<'_>, fpr: String) -> AppResult<()> {
+    smime::delete(&e.db, &fpr)
+}
+/// Recipients without a certificate.
+#[tauri::command]
+pub async fn smime_missing(e: Eng<'_>, to: Vec<String>) -> AppResult<Vec<String>> {
+    Ok(to.into_iter().filter(|t| !mime::mailbox(t).is_ok_and(|m| smime::has_cert(&e.db, m.email.as_ref()))).collect())
+}
+
 // ---- files
 
 #[tauri::command]
@@ -853,8 +921,8 @@ pub async fn backup_now(e: Eng<'_>, path: PathBuf) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn restore(app: AppHandle, e: Eng<'_>, path: PathBuf) -> AppResult<()> {
-    transfer::prepare_restore(&e.db, &path)?;
+pub async fn restore(app: AppHandle, e: Eng<'_>, path: PathBuf, key: Option<String>) -> AppResult<()> {
+    transfer::prepare_restore(&e.db, &path, key.as_deref())?;
     app.restart()
 }
 

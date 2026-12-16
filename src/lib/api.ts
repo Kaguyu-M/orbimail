@@ -175,6 +175,7 @@ export interface Reading {
   crypto: string;
   crypto_info: string;
   crypto_ok: boolean;
+  smime: boolean;
   auth_results: string;
   warnings: string[];
 }
@@ -204,6 +205,7 @@ export interface Draft {
   receipt: boolean;
   encrypt: boolean;
   sign: boolean;
+  smime: boolean;
   send_at: number;
   watch_days: number;
   mass: boolean;
@@ -333,6 +335,24 @@ export interface Lib {
   chat: Chat[];
   note: Note[];
 }
+export interface Translation {
+  html: string;
+  from: string;
+  cut: boolean;
+}
+export interface SpamState {
+  spam: number;
+  ham: number;
+  ready: boolean;
+}
+export interface CertInfo {
+  fpr: string;
+  email: string;
+  name: string;
+  issuer: string;
+  secret: boolean;
+  ends: number;
+}
 export interface KeyInfo {
   fpr: string;
   email: string;
@@ -418,6 +438,11 @@ export const api = {
   source: (id: number) => invoke<string>("msg_source", { id }),
   act: (ids: number[], action: Action) => invoke<void>("msg_act", { ids, action }),
   msgSave: (id: number, path: string) => invoke<void>("msg_save", { id, path }),
+  translate: (id: number, images: boolean, to: string) => invoke<Translation>("msg_translate", { id, images, to }),
+  dupes: (account: string, folder: number) => invoke<number[]>("dupes", { account, folder }),
+  spamState: () => invoke<SpamState>("spam_state"),
+  spamLearn: () => invoke<SpamState>("spam_learn"),
+  spamForget: () => invoke<void>("spam_forget"),
   rulesRun: (folder: number, rule: string | null) => invoke<number>("rules_run", { folder, rule }),
   attSave: (id: number, idx: number | null, path: string) => invoke<number>("att_save", { id, idx, path }),
   attOpen: (id: number, idx: number) => invoke<void>("att_open", { id, idx }),
@@ -462,10 +487,22 @@ export const api = {
   pgpDelete: (fpr: string) => invoke<void>("pgp_delete", { fpr }),
   pgpMissing: (to: string[]) => invoke<string[]>("pgp_missing", { to }),
 
+  smimeList: () => invoke<CertInfo[]>("smime_list"),
+  smimeImport: (path: string, pass: string) => invoke<number>("smime_import", { path, pass }),
+  smimeExport: (fpr: string, path: string) => invoke<void>("smime_export", { fpr, path }),
+  smimeDelete: (fpr: string) => invoke<void>("smime_delete", { fpr }),
+  smimeMissing: (to: string[]) => invoke<string[]>("smime_missing", { to }),
+
+  vaultLocked: () => invoke<string | null>("vault_locked"),
+  vaultUnlock: (key: string | null) => invoke<void>("vault_unlock", { key }),
+  vaultOn: () => invoke<boolean>("vault_on"),
+  vaultKey: () => invoke<string>("vault_key"),
+  vaultSet: (on: boolean) => invoke<string>("vault_set", { on }),
+
   importFiles: (paths: string[], folder: number | null, cal: number | null) => invoke<number>("import_files", { paths, folder, cal }),
   exportFile: (what: string, id: number, path: string) => invoke<number>("export_file", { what, id, path }),
   backup: (path: string) => invoke<void>("backup_now", { path }),
-  restore: (path: string) => invoke<void>("restore", { path }),
+  restore: (path: string, key: string | null = null) => invoke<void>("restore", { path, key }),
   htmlClean: (html: string) => invoke<string>("html_clean", { html }),
 
   cals: () => invoke<Cal[]>("cals_list"),
@@ -495,7 +532,7 @@ export const api = {
 export function emptyDraft(account_id: string): Draft {
   return {
     id: crypto.randomUUID(), account_id, from: "", to: [], cc: [], bcc: [], subject: "", html: "", plain: false, attachments: [], in_reply_to: "",
-    references: [], reply_id: null, forward: false, priority: 0, receipt: false, encrypt: false, sign: false, send_at: 0, watch_days: 0, mass: false,
+    references: [], reply_id: null, forward: false, priority: 0, receipt: false, encrypt: false, sign: false, smime: false, send_at: 0, watch_days: 0, mass: false,
     ics: "", ics_method: "", server_draft: null, saved_at: 0,
   };
 }

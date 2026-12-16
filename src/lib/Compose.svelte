@@ -65,7 +65,7 @@
   $effect(() => {
     const l = [...d.to, ...d.cc, ...d.bcc].map((x) => validAddr(x)).filter((x): x is string => !!x);
     if (!d.encrypt || !l.length) missing = [];
-    else api.pgpMissing(l).then((x) => (missing = x)).catch(() => {});
+    else (d.smime ? api.smimeMissing(l) : api.pgpMissing(l)).then((x) => (missing = x)).catch(() => {});
   });
 
   // ---- attachments
@@ -137,7 +137,16 @@
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     app.ctx = { x: r.left, y: r.bottom + 2, items };
   }
-  const flip = (k: "receipt" | "encrypt" | "sign" | "mass") => ((d[k] = !d[k]), changed());
+  const flip = (k: "receipt" | "encrypt" | "sign" | "smime" | "mass") => ((d[k] = !d[k]), changed());
+  /** encryption or signature: with the certificate when the sender only has that */
+  async function secure(k: "encrypt" | "sign") {
+    if (!d.encrypt && !d.sign) {
+      const me = (validAddr(d.from) || app.account(d.account_id)?.email || "").toLowerCase();
+      const [keys, certs] = await Promise.all([api.pgpList(), api.smimeList()]).catch(() => [[], []]);
+      d.smime = !keys.some((x) => x.secret && x.email.toLowerCase() === me) && certs.some((x) => x.secret && x.email.split(" ").includes(me));
+    }
+    flip(k);
+  }
   async function setPlain() {
     d.plain = !d.plain;
     if (d.plain) {
@@ -153,8 +162,9 @@
     { label: tr("Alerter sans réponse sous 3 jours"), icon: "eye", checked: d.watch_days === 3, action: () => ((d.watch_days = d.watch_days === 3 ? 0 : 3), changed()) },
     { label: tr("Alerter sans réponse sous 7 jours"), checked: d.watch_days === 7, action: () => ((d.watch_days = d.watch_days === 7 ? 0 : 7), changed()) },
     { sep: true },
-    { label: tr("Chiffrer (OpenPGP)"), icon: "lock", checked: d.encrypt, action: () => flip("encrypt") },
-    { label: tr("Signer (OpenPGP)"), icon: "shield", checked: d.sign, action: () => flip("sign") },
+    { label: tr("Chiffrer"), icon: "lock", checked: d.encrypt, action: () => secure("encrypt") },
+    { label: tr("Signer"), icon: "shield", checked: d.sign, action: () => secure("sign") },
+    { label: tr("Avec un certificat (S/MIME) plutôt qu'OpenPGP"), checked: d.smime, disabled: !d.encrypt && !d.sign, action: () => flip("smime") },
     { sep: true },
     { label: tr("Publipostage : un message par destinataire"), icon: "people", checked: d.mass, action: () => flip("mass") },
     { label: tr("Texte brut"), checked: d.plain, action: setPlain },
@@ -225,7 +235,7 @@
     {#if d.mass}<div class="opt">{tr("Publipostage : chaque destinataire reçoit son propre message. Les champs {{prenom}}, {{nom}} et {{email}} sont remplacés.")}</div>{/if}
     {#if d.priority === 1 || d.receipt || d.encrypt || d.sign || d.watch_days}
       <div class="opt">
-        {[d.priority === 1 ? tr("Importance haute") : "", d.receipt ? tr("accusé de lecture") : "", d.encrypt ? tr("chiffré") : "", d.sign ? tr("signé") : "", d.watch_days ? tr("alerte sans réponse sous {n} jours", { n: d.watch_days }) : ""].filter(Boolean).join(" · ")}
+        {[d.priority === 1 ? tr("Importance haute") : "", d.receipt ? tr("accusé de lecture") : "", d.encrypt ? tr("chiffré") : "", d.sign ? tr("signé") : "", d.encrypt || d.sign ? (d.smime ? "S/MIME" : "OpenPGP") : "", d.watch_days ? tr("alerte sans réponse sous {n} jours", { n: d.watch_days }) : ""].filter(Boolean).join(" · ")}
         {#if missing.length}<b class="bad"> — {tr("Pas de clé de chiffrement pour : {list}", { list: missing.join(", ") })}</b>{/if}
       </div>
     {/if}

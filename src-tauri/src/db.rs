@@ -7,10 +7,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 
 use crate::error::{AppError, AppResult};
 use crate::model::*;
-use crate::search;
+use crate::{search, vault};
 
 pub struct Db {
     conn: Mutex<Connection>,
+    /// key of the store when it is encrypted
+    key: Mutex<Option<vault::Key>>,
     pub dir: PathBuf,
 }
 
@@ -62,7 +64,12 @@ CREATE INDEX IF NOT EXISTS o_uid ON objs(uid);
 CREATE TABLE IF NOT EXISTS reminded(key TEXT PRIMARY KEY, at INTEGER);
 -- addresses seen in sent and received mail, for completion
 CREATE TABLE IF NOT EXISTS seen_addr(addr TEXT PRIMARY KEY, name TEXT, hits INTEGER DEFAULT 1, sent INTEGER DEFAULT 0, last INTEGER);
+-- what the junk filter learnt, and from which messages
+CREATE TABLE IF NOT EXISTS spam_words(word TEXT PRIMARY KEY, spam INTEGER DEFAULT 0, ham INTEGER DEFAULT 0) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS spam_seen(account_id TEXT, mid TEXT, spam INTEGER, PRIMARY KEY(account_id, mid)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS pgp_keys(fpr TEXT PRIMARY KEY, email TEXT, uid TEXT, secret INTEGER, armor TEXT, created INTEGER);
+-- S/MIME certificates; chosen: imported by the user, trusted whoever delivered it
+CREATE TABLE IF NOT EXISTS smime_certs(fpr TEXT PRIMARY KEY, email TEXT, name TEXT, issuer TEXT, secret INTEGER, ends INTEGER, der BLOB, chain TEXT DEFAULT '', chosen INTEGER);
 "#;
 
 /// Columns of a [`MsgRow`], from `messages m` LEFT JOIN `msg_meta x`.
@@ -128,15 +135,51 @@ pub struct NewMsg {
     pub priority: i64,
 }
 
+fn connect(dir: &Path, key: Option<&vault::Key>) -> AppResult<Connection> {
+    let conn = vault::connect(&dir.join("orbimail.db"), key)?;
+    conn.busy_timeout(std::time::Duration::from_secs(10))?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    Ok(conn)
+}
+
 impl Db {
+    pub fn key(&self) -> Option<vault::Key> {
+        self.key.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Encrypts the store with this key, or puts it back in clear. The current file only goes away
+    /// once its replacement has been checked.
+    pub fn rekey(&self, key: Option<vault::Key>) -> AppResult<()> {
+        let (cur, new) = (self.dir.join("orbimail.db"), self.dir.join("conversion.db"));
+        let mut c = self.c();
+        let mut k = self.key.lock().unwrap_or_else(|e| e.into_inner());
+        vault::convert(&c, &new, key.as_ref())?;
+        // closed first: Windows does not replace an open file
+        drop(std::mem::replace(&mut *c, Connection::open_in_memory()?));
+        let moved = if self.dir.join("orbimail.db-wal").exists() {
+            Err(AppError::Db(tr!("le fichier est utilisé par un autre programme", "the file is used by another program")))
+        } else {
+            std::fs::rename(&new, &cur).map_err(AppError::from)
+        };
+        if moved.is_ok() {
+            *k = key;
+        } else {
+            let _ = std::fs::remove_file(&new);
+        }
+        *c = connect(&self.dir, k.as_ref())?;
+        moved
+    }
+
     pub fn open(dir: &Path) -> AppResult<Db> {
+        Db::open_with(dir, None)
+    }
+
+    pub fn open_with(dir: &Path, key: Option<vault::Key>) -> AppResult<Db> {
         std::fs::create_dir_all(dir)?;
-        let conn = Connection::open(dir.join("orbimail.db"))?;
-        conn.busy_timeout(std::time::Duration::from_secs(10))?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        let conn = connect(dir, key.as_ref())?;
         conn.execute_batch(SCHEMA)?;
-        let db = Db { conn: Mutex::new(conn), dir: dir.to_path_buf() };
+        let db = Db { conn: Mutex::new(conn), key: Mutex::new(key), dir: dir.to_path_buf() };
         db.defaults()?;
         Ok(db)
     }
@@ -250,6 +293,14 @@ impl Db {
             params![account, path, name, role, delim, selectable],
         )?;
         Ok(c.query_row("SELECT id FROM folders WHERE account_id=? AND path=?", params![account, path], |r| r.get(0))?)
+    }
+
+    /// Local folder of that path, created when missing; one already there keeps its role.
+    pub fn folder_local(&self, account: &str, path: &str) -> AppResult<i64> {
+        match self.folders(Some(account))?.into_iter().find(|f| f.path == path) {
+            Some(f) => Ok(f.id),
+            None => self.folder_upsert(account, path, path, "", "/", true),
+        }
     }
 
     pub fn folder_remove(&self, id: i64) -> AppResult<()> {
@@ -440,6 +491,20 @@ impl Db {
 
     pub fn msgs(&self, ids: &[i64]) -> AppResult<Vec<MsgRow>> {
         ids.iter().map(|i| self.msg(*i)).collect()
+    }
+
+    /// Copies of a same message in a same folder, all but one: the one kept is the one with the
+    /// most marks (answered, followed, read). `folder` 0: every folder of the account.
+    pub fn dupes(&self, account: &str, folder: i64) -> AppResult<Vec<i64>> {
+        let c = self.c();
+        let mut st = c.prepare(
+            "SELECT id FROM (SELECT m.id,ROW_NUMBER() OVER (PARTITION BY m.folder_id,m.mid,m.subject,m.from_addr,m.date
+               ORDER BY m.answered+m.forwarded DESC,m.flagged DESC,m.has_body DESC,m.seen DESC,m.id) n
+             FROM messages m JOIN folders f ON f.id=m.folder_id
+             WHERE m.account_id=?1 AND (?2=0 OR m.folder_id=?2) AND m.mid<>'' AND f.role<>'trash') WHERE n>1",
+        )?;
+        let v = st.query_map(params![account, folder], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        Ok(v)
     }
 
     pub fn by_mid(&self, account: &str, mid: &str) -> AppResult<Vec<MsgRow>> {
@@ -717,6 +782,23 @@ pub mod tests {
     }
 
     #[test]
+    fn duplicates_of_a_folder() {
+        let (_d, db) = tmp();
+        let a = db.folder_upsert("a", "INBOX", "INBOX", "inbox", "/", true).unwrap();
+        let b = db.folder_upsert("a", "Vieux", "Vieux", "", "/", true).unwrap();
+        let one = |uid: i64, mid: &str, flagged: bool| NewMsg { date: 5, flagged, ..m(uid, mid, &[], "Facture") };
+        let l = db.insert("a", a, &[one(1, "m1", false), one(2, "m1", true), one(3, "m1", false), one(4, "m2", false)]).unwrap();
+        // the same message in another folder is not a duplicate, nor is another one with the same identifier
+        db.insert("a", b, &[one(1, "m1", false), NewMsg { subject: "Autre".into(), ..one(2, "m1", false) }]).unwrap();
+        for folder in [0, a] {
+            let mut d = db.dupes("a", folder).unwrap();
+            d.sort();
+            assert_eq!(d, [l[0], l[2]]);
+        }
+        assert!(db.dupes("a", b).unwrap().is_empty() && db.dupes("x", 0).unwrap().is_empty());
+    }
+
+    #[test]
     fn moved_message_keeps_its_row_note_and_tags() {
         let (_d, db) = tmp();
         let a = db.folder_upsert("a", "INBOX", "INBOX", "inbox", "/", true).unwrap();
@@ -725,6 +807,7 @@ pub mod tests {
         let r = db.msg(id).unwrap();
         db.set_meta(&r, "note", Value::Text("à payer".into())).unwrap();
         db.tag_set(&r, 1, true).unwrap();
+        assert!(db.dupes("a", 0).unwrap().is_empty());
         db.move_local(id, b).unwrap();
         // the server then announces it in the new folder
         assert!(db.insert("a", b, &[m(42, "m1", &[], "Facture")]).unwrap().is_empty());

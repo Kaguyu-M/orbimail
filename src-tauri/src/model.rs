@@ -186,6 +186,7 @@ pub struct Reading {
     pub crypto: String,
     pub crypto_info: String,
     pub crypto_ok: bool,
+    pub smime: bool,
     /// SPF / DKIM / DMARC results of the receiving server, and warnings
     pub auth_results: String,
     pub warnings: Vec<String>,
@@ -222,6 +223,8 @@ pub struct Draft {
     pub receipt: bool,
     pub encrypt: bool,
     pub sign: bool,
+    /// with certificates (S/MIME) instead of OpenPGP
+    pub smime: bool,
     /// send at this time (0: now)
     pub send_at: i64,
     /// warn when nobody answered within N days (0: no)

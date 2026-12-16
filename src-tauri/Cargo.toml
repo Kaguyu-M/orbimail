@@ -39,8 +39,13 @@ rand = "0.8"
 iana-time-zone = "0.1"
 url = "2"
 regex = "1"
-# local store and full-text search
-rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+# local store and full-text search; SQLCipher encrypts it, with the functions of vault.rs
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "backup"] }
+aes = "0.8"
+cbc = { version = "0.1", features = ["block-padding", "alloc"] }
+hmac = "0.12"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+zeroize = "1"
 # mail: IMAP and SMTP over the system's TLS, MIME reading
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 native-tls = "0.2"
@@ -64,6 +69,18 @@ chrono-tz = "0.10"
 rrule = "0.14"
 # OpenPGP
 pgp = "0.22"
+# S/MIME: messages, certificates, authorities of the system
+cms = { version = "0.2", features = ["builder"] }
+der = { version = "0.7", features = ["derive", "oid", "pem", "std"] }
+x509-cert = { version = "0.2", features = ["builder", "pem"] }
+p12-keystore = "0.4"
+rsa = { version = "0.9", features = ["sha2"] }
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.13", features = ["ecdsa"] }
+sha1 = "0.10"
+des = "0.8"
+aes-gcm = "0.10"
+rustls-native-certs = "0.8"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 sys-locale = "0.3.2"
 

@@ -9,13 +9,14 @@ use serde_json::json;
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::model::*;
-use crate::{clean, ical, mime, pgp};
+use crate::{clean, ical, mime, pgp, smime};
 
-/// The message in clear, with what OpenPGP said of it.
+/// The message in clear, with what OpenPGP or S/MIME said of it.
 pub struct Clear {
     pub raw: Vec<u8>,
-    /// "" | encrypted | signed | both | smime
+    /// "" | encrypted | signed | both
     pub kind: String,
+    pub smime: bool,
     pub ok: bool,
     pub info: String,
 }
@@ -34,12 +35,32 @@ fn rejoin(outer: &mail_parser::Message, inner: &[u8]) -> Vec<u8> {
 }
 
 pub fn open(db: &Db, raw: &[u8]) -> AppResult<Clear> {
-    let plain = |raw: &[u8]| Clear { raw: raw.to_vec(), kind: String::new(), ok: false, info: String::new() };
+    open_at(db, raw, 0)
+}
+
+/// `depth`: a message may hold another one, signed then encrypted.
+fn open_at(db: &Db, raw: &[u8], depth: u8) -> AppResult<Clear> {
+    let plain = |raw: &[u8]| Clear { raw: raw.to_vec(), kind: String::new(), smime: false, ok: false, info: String::new() };
     let Some(m) = MessageParser::default().parse(raw) else { return Ok(plain(raw)) };
     let ct = mime::header(&m, "Content-Type").to_lowercase();
-    if ct.contains("pkcs7") {
-        let info = tr!("Message S/MIME : signature ou chiffrement non pris en charge par cette version", "S/MIME message: signature or encryption not supported by this version");
-        return Ok(Clear { kind: "smime".into(), info, ..plain(raw) });
+    let from = m.from().and_then(|a| a.first()).and_then(|a| a.address()).unwrap_or_default();
+    if ct.contains("pkcs7-mime") || (ct.starts_with("application/octet-stream") && ct.contains("smime.p7m")) {
+        let part = m.parts.first().map(|p| p.contents()).unwrap_or_default();
+        return Ok(match smime::open(db, part, from) {
+            Ok(smime::Inside::Clear(inner)) => {
+                // the signature is inside
+                let c = if depth < 3 { open_at(db, &rejoin(&m, &inner), depth + 1)? } else { plain(&rejoin(&m, &inner)) };
+                let kind = if c.kind.is_empty() { "encrypted" } else { "both" };
+                Clear { kind: kind.into(), smime: true, ..c }
+            }
+            Ok(smime::Inside::Signed(inner, ok, info)) => {
+                // encrypted then signed: the contents still have to be opened
+                let c = if depth < 3 { open_at(db, &rejoin(&m, &inner), depth + 1)? } else { plain(&rejoin(&m, &inner)) };
+                let kind = if c.kind.contains("enc") || c.kind == "both" { "both" } else { "signed" };
+                Clear { raw: c.raw, kind: kind.into(), smime: true, ok, info }
+            }
+            Err(e) => Clear { kind: "encrypted".into(), smime: true, info: e.to_string(), ..plain(raw) },
+        });
     }
     if ct.starts_with("multipart/encrypted") {
         let armor = m.parts.iter().find_map(|p| {
@@ -49,10 +70,10 @@ pub fn open(db: &Db, raw: &[u8]) -> AppResult<Clear> {
         let Some(armor) = armor else { return Ok(plain(raw)) };
         return Ok(match pgp::open(db, armor.trim()) {
             Ok(o) => {
-                let mut c = Clear { raw: rejoin(&m, &o.data), kind: if o.signed { "both" } else { "encrypted" }.into(), ok: o.ok, info: o.info };
+                let mut c = Clear { raw: rejoin(&m, &o.data), kind: if o.signed { "both" } else { "encrypted" }.into(), smime: false, ok: o.ok, info: o.info };
                 // signed first, then encrypted: the signature is inside
                 if !o.signed && String::from_utf8_lossy(&o.data[..o.data.len().min(2000)]).to_lowercase().contains("multipart/signed") {
-                    let i = open(db, &c.raw)?;
+                    let i = open_at(db, &c.raw, depth + 1)?;
                     c = Clear { kind: "both".into(), ..i };
                 }
                 c
@@ -64,8 +85,9 @@ pub fn open(db: &Db, raw: &[u8]) -> AppResult<Clear> {
         let PartType::Multipart(sub) = &m.parts[0].body else { return Ok(plain(raw)) };
         if let (Some(a), Some(b)) = (sub.first().and_then(|i| m.part(*i)), sub.get(1).and_then(|i| m.part(*i))) {
             let data = raw.get(a.raw_header_offset() as usize..a.raw_end_offset() as usize).unwrap_or_default();
-            let (ok, info) = pgp::verify(db, String::from_utf8_lossy(b.contents()).trim(), data);
-            return Ok(Clear { kind: "signed".into(), ok, info, ..plain(raw) });
+            let smime = b.content_type().is_some_and(|t| t.subtype().is_some_and(|s| s.to_lowercase().contains("pkcs7-signature")));
+            let (ok, info) = if smime { smime::verify(db, b.contents(), data, from) } else { pgp::verify(db, String::from_utf8_lossy(b.contents()).trim(), data) };
+            return Ok(Clear { kind: "signed".into(), smime, ok, info, ..plain(raw) });
         }
     }
     // text pasted in the body ("inline PGP")
@@ -79,7 +101,7 @@ pub fn open(db: &Db, raw: &[u8]) -> AppResult<Clear> {
             let end = t.find("-----END PGP MESSAGE-----").map(|e| e + 25).unwrap_or(t.len());
             if end > i {
                 return Ok(match pgp::open(db, &t[i..end]) {
-                    Ok(o) => Clear { raw: wrap(&String::from_utf8_lossy(&o.data)), kind: if o.signed { "both" } else { "encrypted" }.into(), ok: o.ok, info: o.info },
+                    Ok(o) => Clear { raw: wrap(&String::from_utf8_lossy(&o.data)), kind: if o.signed { "both" } else { "encrypted" }.into(), smime: false, ok: o.ok, info: o.info },
                     Err(e) => Clear { kind: "encrypted".into(), info: e.to_string(), ..plain(raw) },
                 });
             }
@@ -87,7 +109,7 @@ pub fn open(db: &Db, raw: &[u8]) -> AppResult<Clear> {
         if t.trim_start().starts_with("-----BEGIN PGP SIGNED MESSAGE-----")
             && let Some((text, ok, info)) = pgp::verify_clear(db, t.trim_start())
         {
-            return Ok(Clear { raw: wrap(&text), kind: "signed".into(), ok, info });
+            return Ok(Clear { raw: wrap(&text), kind: "signed".into(), smime: false, ok, info });
         }
     }
     Ok(plain(raw))
@@ -118,6 +140,7 @@ pub async fn read(db: &Db, id: i64, images: bool) -> AppResult<Reading> {
             crypto: c.kind,
             crypto_info: c.info,
             crypto_ok: c.ok,
+            smime: c.smime,
             auth_results,
             warnings,
             row,

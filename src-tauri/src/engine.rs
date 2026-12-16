@@ -17,7 +17,7 @@ use crate::dav;
 use crate::db::{Db, now};
 use crate::error::{AppError, AppResult};
 use crate::model::*;
-use crate::{feeds, ical, imap, mime, net, pgp, pop3};
+use crate::{feeds, ical, imap, mime, net, pgp, pop3, smime};
 
 /// Events sent to the interface, and system notifications.
 pub trait Sink: Send + Sync {
@@ -419,6 +419,7 @@ impl Engine {
 
     async fn arrived(&self, a: &Account, ids: &[i64]) -> AppResult<()> {
         let rules: Vec<Rule> = self.db.lib_list("rule")?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).filter(|r: &Rule| r.enabled).collect();
+        let filter = self.db.pref("spam_filter").as_bool().unwrap_or(false);
         let mut show = vec![];
         for id in ids {
             let Ok(m) = self.db.msg(*id) else { continue };
@@ -436,9 +437,16 @@ impl Engine {
                 continue;
             }
             let quiet = self.apply_rules(&rules, &m).await?;
-            if !quiet {
-                show.push(*id);
+            if quiet {
+                continue;
             }
+            if filter && crate::spam::unwanted(&self.db, &m).unwrap_or(false) {
+                match self.act(&[*id], &Action { kind: "junk".into(), ..Default::default() }).await {
+                    Ok(()) => continue,
+                    Err(e) => log::warn!("junk filter: {e}"),
+                }
+            }
+            show.push(*id);
         }
         let show: Vec<MsgRow> = show.iter().filter_map(|i| self.db.msg(*i).ok()).filter(|m| !m.seen).collect();
         if !show.is_empty() {
@@ -775,7 +783,8 @@ impl Engine {
         };
         for (i, m) in list.iter().enumerate() {
             let to = Self::envelope(m);
-            let wrap = |b: Vec<u8>| pgp::wrap(&self.db, mime::mailbox(if m.from.is_empty() { &a.email } else { &m.from })?.email.as_ref(), &to, m.encrypt, m.sign, b);
+            let with = if m.smime { smime::wrap } else { pgp::wrap };
+            let wrap = |b: Vec<u8>| with(&self.db, mime::mailbox(if m.from.is_empty() { &a.email } else { &m.from })?.email.as_ref(), &to, m.encrypt, m.sign, b);
             let (raw, mid) = mime::build(m, &a, false, (m.encrypt || m.sign).then_some(&wrap as &mime::Wrap))?;
             let mut keep = m.clone();
             keep.id = mid;

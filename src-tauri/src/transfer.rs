@@ -31,18 +31,36 @@ pub fn backup(db: &Db, to: &Path) -> AppResult<()> {
 
 /// Prepares a restore: the copy takes the place of the store at the next start
 /// (see [`apply_restore`]), never while the store is open.
-pub fn prepare_restore(db: &Db, from: &Path) -> AppResult<()> {
+pub fn prepare_restore(db: &Db, from: &Path, key: Option<&str>) -> AppResult<()> {
+    use crate::vault;
     let mut z = zip::ZipArchive::new(std::fs::File::open(from)?)?;
     let mut f = z.by_name("orbimail.db").map_err(|_| AppError::Config(tr!("Ce fichier n'est pas une sauvegarde d'Orbimail.", "This file is not an Orbimail backup.")))?;
-    let part = db.dir.join("restauration.part");
-    std::io::copy(&mut f, &mut std::fs::File::create(&part)?)?;
-    let ok = rusqlite::Connection::open(&part)?.query_row("SELECT count(*) FROM kv", [], |r| r.get::<_, i64>(0)).is_ok();
-    if !ok {
-        let _ = std::fs::remove_file(&part);
-        return Err(AppError::Config(tr!("Sauvegarde illisible.", "Unreadable backup.")));
+    let (part, ready) = (db.dir.join("restauration.part"), db.dir.join("restauration.part2"));
+    let r = (|| -> AppResult<()> {
+        std::io::copy(&mut f, &mut std::fs::File::create(&part)?)?;
+        // an encrypted backup: the current key, or the recovery key of the store it comes from
+        let used = match key {
+            _ if !vault::is_encrypted(&part) => None,
+            Some(k) => Some(vault::typed(k)?),
+            None => Some(db.key().filter(|k| vault::connect(&part, Some(k)).is_ok()).ok_or_else(|| AppError::Auth(tr!("cette sauvegarde est chiffrée : donnez sa clé de secours", "this backup is encrypted: give its recovery key")))?),
+        };
+        let c = vault::connect(&part, used.as_ref())?;
+        c.query_row("SELECT count(*) FROM kv", [], |r| r.get::<_, i64>(0)).map_err(|_| AppError::Config(tr!("Sauvegarde illisible.", "Unreadable backup.")))?;
+        let mine = db.key();
+        // the store stays as protected as it is now, whatever the backup was
+        if used == mine {
+            drop(c);
+            std::fs::rename(&part, &ready)?;
+        } else {
+            vault::convert(&c, &ready, mine.as_ref())?;
+        }
+        std::fs::rename(&ready, db.dir.join("restauration.db"))?;
+        Ok(())
+    })();
+    for p in [&part, &ready] {
+        let _ = std::fs::remove_file(p);
     }
-    std::fs::rename(&part, db.dir.join("restauration.db"))?;
-    Ok(())
+    r
 }
 
 /// At start-up, before the store is opened. The previous store is kept beside.
@@ -128,6 +146,8 @@ pub fn local_account(db: &Db) -> AppResult<Account> {
     }
     let a = Account { id: "local".into(), kind: "local".into(), label: tr!("Dossiers locaux", "Local folders"), color: "#62553b".into(), enabled: true, pos: 900, ..Default::default() };
     db.account_save(&a)?;
+    // with its trash from the start: without one, a deletion is final
+    crate::pop3::local_folders(db, &a)?;
     Ok(a)
 }
 
@@ -162,7 +182,7 @@ pub fn import(db: &Db, path: &Path, folder: Option<i64>, cal: Option<i64>) -> Ap
                 None => {
                     let a = local_account(db)?;
                     let name = if ext == "eml" { tr!("Importés", "Imported") } else { stem.replace('/', "-") };
-                    db.folder(db.folder_upsert(&a.id, &name, &name, "", "/", true)?)?
+                    db.folder(db.folder_local(&a.id, &name)?)?
                 }
             };
             if ext == "eml" {
@@ -315,7 +335,7 @@ mod tests {
         assert!(std::fs::read_to_string(&out).unwrap().contains("\n>From ici"));
         let z = d.path().join("s.zip");
         backup(&db, &z).unwrap();
-        prepare_restore(&db, &z).unwrap();
+        prepare_restore(&db, &z, None).unwrap();
         drop(db);
         apply_restore(d.path()).unwrap();
         assert_eq!(Db::open(d.path()).unwrap().folder(folder.id).unwrap().total, 2);

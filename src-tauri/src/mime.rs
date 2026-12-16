@@ -253,9 +253,14 @@ pub fn html_to_text(html: &str) -> String {
 }
 
 /// What turns the body of the message into its signed / encrypted form.
-pub type Wrap<'a> = dyn Fn(Vec<u8>) -> AppResult<MultiPart> + 'a;
+pub type Wrap<'a> = dyn Fn(Vec<u8>) -> AppResult<Part> + 'a;
 
-/// Builds the message. `wrap`: OpenPGP envelope, when asked. Returns (raw message, Message-ID).
+pub enum Part {
+    One(SinglePart),
+    Many(MultiPart),
+}
+
+/// Builds the message. `wrap`: OpenPGP or S/MIME envelope, when asked. Returns (raw message, Message-ID).
 pub fn build(d: &Draft, acc: &Account, draft: bool, wrap: Option<&Wrap>) -> AppResult<(Vec<u8>, String)> {
     let me = if d.from.trim().is_empty() { Addr { name: acc.name.clone(), addr: acc.email.clone() }.display() } else { d.from.clone() };
     let from = mailbox(&me)?;
@@ -311,14 +316,10 @@ pub fn build(d: &Draft, acc: &Account, draft: bool, wrap: Option<&Wrap>) -> AppR
         let m = if d.ics_method.is_empty() { "REQUEST" } else { &d.ics_method };
         SinglePart::builder().header(ctype(&format!("text/calendar; charset=utf-8; method={m}"))).body(d.ics.clone())
     });
-    enum Body {
-        One(SinglePart),
-        Many(MultiPart),
-    }
     let body = if d.plain {
         match cal {
-            Some(c) => Body::Many(MultiPart::alternative().singlepart(text).singlepart(c)),
-            None => Body::One(text),
+            Some(c) => Part::Many(MultiPart::alternative().singlepart(text).singlepart(c)),
+            None => Part::One(text),
         }
     } else {
         let full = format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>{html}</body></html>");
@@ -333,7 +334,7 @@ pub fn build(d: &Draft, acc: &Account, draft: bool, wrap: Option<&Wrap>) -> AppR
             }
             alt.multipart(rel)
         };
-        Body::Many(match cal {
+        Part::Many(match cal {
             Some(c) => alt.singlepart(c),
             None => alt,
         })
@@ -342,20 +343,23 @@ pub fn build(d: &Draft, acc: &Account, draft: bool, wrap: Option<&Wrap>) -> AppR
         body
     } else {
         let mut mixed = match body {
-            Body::One(p) => MultiPart::mixed().singlepart(p),
-            Body::Many(p) => MultiPart::mixed().multipart(p),
+            Part::One(p) => MultiPart::mixed().singlepart(p),
+            Part::Many(p) => MultiPart::mixed().multipart(p),
         };
         for a in &d.attachments {
             let data = B64.decode(a.data.trim()).map_err(|_| AppError::Other(tr!("pièce jointe illisible : {}", "unreadable attachment: {}", a.name)))?;
             mixed = mixed.singlepart(Att::new(a.name.clone()).body(data, ctype(&a.mime)));
         }
-        Body::Many(mixed)
+        Part::Many(mixed)
     };
-    let msg = match (wrap, body) {
-        (Some(w), Body::One(p)) => b.multipart(w(p.formatted())?)?,
-        (Some(w), Body::Many(p)) => b.multipart(w(p.formatted())?)?,
-        (None, Body::One(p)) => b.singlepart(p)?,
-        (None, Body::Many(p)) => b.multipart(p)?,
+    let body = match (wrap, body) {
+        (Some(w), Part::One(p)) => w(p.formatted())?,
+        (Some(w), Part::Many(p)) => w(p.formatted())?,
+        (None, p) => p,
+    };
+    let msg = match body {
+        Part::One(p) => b.singlepart(p)?,
+        Part::Many(p) => b.multipart(p)?,
     };
     Ok((msg.formatted(), mid))
 }

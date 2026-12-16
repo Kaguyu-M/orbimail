@@ -6,7 +6,8 @@
 ignore = [
   # rsa 0.9, Marvin attack (timing of RSA private-key operations). Orbimail decrypts on the user's
   # machine, when they open a message, and never answers the sender with the result: there is no
-  # decryption oracle to time. Remove when `pgp` moves to rsa >= 0.10.0.
+  # decryption oracle to time. S/MIME (smime.rs) uses the same crate, the same way.
+  # Remove when `pgp` and `cms` move to rsa >= 0.10.0.
   "RUSTSEC-2023-0071",
   # crypto-bigint 0.5 (NIST and brainpool curves): secret-dependent timing, same reasoning as above.
   # The keys Orbimail creates use Curve25519, which does not go through this crate.

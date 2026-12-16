@@ -28,13 +28,17 @@ pub mod pst;
 pub mod rtf;
 pub mod search;
 pub mod secrets;
+pub mod smime;
+pub mod spam;
 pub mod system;
 pub mod transfer;
+pub mod translate;
 pub mod updater;
+pub mod vault;
 pub mod xml;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -139,7 +143,17 @@ pub fn run() {
             let _ = std::fs::remove_dir_all(std::env::temp_dir().join("orbimail"));
             // the tags and calendars of the first start take the language of the system
             i18n::set_lang(if sys_locale::get_locale().is_none_or(|l| l.to_lowercase().starts_with("fr")) { "fr" } else { "en" });
-            let db = Arc::new(db::Db::open(&dir)?);
+            let db = match vault::open(&dir) {
+                Ok(db) => Arc::new(db),
+                // encrypted and without its key: the window only asks for the recovery key
+                Err(e) if vault::is_encrypted(&dir.join("orbimail.db")) => {
+                    log::warn!("local copy: {e}");
+                    app.manage(vault::Locked(Mutex::new(Some(e.to_string())), dir.clone()));
+                    return Ok(());
+                }
+                Err(e) => return Err(e.into()),
+            };
+            app.manage(vault::Locked(Mutex::new(None), dir.clone()));
             if let Some(l) = db.pref("lang").as_str() {
                 i18n::set_lang(l);
             }
@@ -162,7 +176,7 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = e
                 && w.label() == "main"
             {
-                let keep = w.state::<Arc<engine::Engine>>().db.pref("close_to_tray").as_bool().unwrap_or(false);
+                let keep = w.try_state::<Arc<engine::Engine>>().is_some_and(|e| e.db.pref("close_to_tray").as_bool().unwrap_or(false));
                 if keep {
                     api.prevent_close();
                     let _ = w.hide();
@@ -210,6 +224,11 @@ pub fn run() {
             commands::msg_read,
             commands::msg_source,
             commands::msg_act,
+            commands::msg_translate,
+            commands::dupes,
+            commands::spam_state,
+            commands::spam_learn,
+            commands::spam_forget,
             commands::msg_save,
             commands::rules_run,
             commands::att_save,
@@ -241,6 +260,16 @@ pub fn run() {
             commands::pgp_export,
             commands::pgp_delete,
             commands::pgp_missing,
+            commands::smime_list,
+            commands::smime_import,
+            commands::smime_export,
+            commands::smime_delete,
+            commands::smime_missing,
+            vault::vault_locked,
+            vault::vault_unlock,
+            vault::vault_on,
+            vault::vault_key,
+            vault::vault_set,
             commands::import_files,
             commands::export_file,
             commands::backup_now,

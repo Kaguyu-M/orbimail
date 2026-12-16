@@ -2,7 +2,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, emptyDraft, emptyEvent, errText, type Account, type Cal, type CalEvent, type Contact, type Draft, type Folder, type Lib, type Status, type Tag, type Update } from "./api";
+import { api, emptyDraft, emptyEvent, errKind, errText, type Account, type Cal, type CalEvent, type Contact, type Draft, type Folder, type Lib, type Status, type Tag, type Update } from "./api";
 import { i18n, resolveLang, tr } from "./i18n.svelte";
 import type { MenuItem } from "./MenuBar.svelte";
 import { loadPrefs, type Prefs } from "./prefs";
@@ -414,8 +414,20 @@ class App {
     const path = await openDialog({ filters: [{ name: "Zip", extensions: ["zip"] }] });
     if (typeof path !== "string") return;
     if (!(await this.confirm(tr("Remplacer toutes les données d'Orbimail par cette sauvegarde ? Elle sera appliquée au prochain démarrage."), tr("Restaurer")))) return;
-    if (await this.run(async () => (await api.restore(path), true)))
-      this.toast(tr("Sauvegarde prête : redémarrez Orbimail pour l'appliquer."), false, { label: tr("Quitter"), run: () => api.quit() });
+    let key: string | null = null;
+    for (;;) {
+      try {
+        await api.restore(path, key);
+        break;
+      } catch (e) {
+        // encrypted on another computer, or with a former key
+        if (errKind(e) !== "auth" && key === null) return this.toast(errText(e), true);
+        if (key !== null) this.toast(errText(e), true);
+        key = await this.askText(tr("Sauvegarde chiffrée"), tr("Clé de secours"), "", "password");
+        if (!key?.trim()) return;
+      }
+    }
+    this.toast(tr("Sauvegarde prête : redémarrez Orbimail pour l'appliquer."), false, { label: tr("Quitter"), run: () => api.quit() });
   }
 }
 

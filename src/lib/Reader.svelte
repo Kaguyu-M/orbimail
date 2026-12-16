@@ -2,9 +2,9 @@
   // One message, with the other messages of its conversation folded around it.
   import { untrack } from "svelte";
   import { save as saveDialog, open as openDialog } from "@tauri-apps/plugin-dialog";
-  import { api, errText, fullAddr, showAddr, type Attachment, type MsgRow, type Reading } from "./api";
+  import { api, errText, fullAddr, showAddr, type Attachment, type MsgRow, type Reading, type Translation } from "./api";
   import { app } from "./app.svelte";
-  import { tr } from "./i18n.svelte";
+  import { i18n, tr } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
   import { hue, initials } from "./addrs";
   import { theme } from "./theme.svelte";
@@ -23,12 +23,14 @@
   let more = $state(false);
   let quick = $state("");
   let busy = $state(false);
+  let translated: Translation | null = $state(null);
   let box: HTMLDivElement | undefined = $state();
 
   let turn = 0;
   async function load(m: number, withImages = false) {
     const t = ++turn;
     error = "";
+    translated = null;
     try {
       const x = await api.read(m, withImages);
       if (t !== turn) return;
@@ -176,12 +178,30 @@
         { label: tr("Déplacer vers…"), icon: "folder", action: () => mail.movePick([m.id]) },
         { label: tr("Indésirable"), icon: "junk", action: () => mail.junk([m.id]) },
         { sep: true },
+        { label: tr("Traduire"), icon: "browser", disabled: busy || !!translated, action: translate },
         { label: tr("Imprimer…"), icon: "print", action: print },
         { label: tr("Enregistrer sous…"), icon: "save", action: () => mail.saveAs([m.id]) },
         { label: tr("Source du message"), icon: "file", action: () => showSource(m.id) },
         { label: tr("Lire sur fond sombre"), checked: app.prefs.darkMail, action: () => app.set("darkMail", !app.prefs.darkMail) },
       ],
     };
+  }
+  const langName = (c: string) => {
+    try { return new Intl.DisplayNames([i18n.lang], { type: "language" }).of(c) ?? c; } catch { return c; }
+  };
+  async function translate() {
+    if (!row || !r) return;
+    if (!app.prefs.translate) {
+      app.settings = "read";
+      return void app.toast(tr("Choisissez d'abord un service de traduction."));
+    }
+    if (r.crypto.includes("enc") || r.crypto === "both")
+      if (!(await app.confirm(tr("Ce message est chiffré : le traduire envoie son texte en clair au service de traduction. Continuer ?"), tr("Traduire")))) return;
+    const m = row.id;
+    busy = true;
+    const x = await app.run(() => api.translate(m, images, i18n.lang));
+    busy = false;
+    if (x && m === shown) translated = x;
   }
   export function print() {
     if (!r || !row) return;
@@ -291,7 +311,8 @@
             {#if files.length > 1}<button class="lk" onclick={saveAll}>{tr("Tout enregistrer…")}</button>{/if}
           </div>
         {/if}
-        {#key `${shown}-${images}`}<MailFrame html={r.html} dark={app.prefs.darkMail} find={mail.search} />{/key}
+        {#if translated}<div class="band"><Icon name="browser" /> <span>{translated.from ? tr("Traduit depuis : {lang}.", { lang: langName(translated.from) }) : tr("Message traduit.")}{translated.cut ? " " + tr("Message très long : seul le début est traduit.") : ""}</span><button onclick={() => (translated = null)}>{tr("Voir l'original")}</button></div>{/if}
+        {#key `${shown}-${images}-${!!translated}`}<MailFrame html={translated?.html ?? r.html} dark={app.prefs.darkMail} find={mail.search} />{/key}
         {#each after as m (m.id)}{@render fold(m)}{/each}
         {#if !row.draft && app.account(row.account_id)?.smtp_host}
           <form class="quick" onsubmit={(e) => { e.preventDefault(); sendQuick(); }}>

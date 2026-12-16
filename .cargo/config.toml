@@ -1,0 +1,4 @@
+# SQLCipher (copie locale chiffrée) : le chiffrement vient des bibliothèques Rust, voir vault.rs.
+# Aucun OpenSSL à installer, ni sous Windows ni sous Linux.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLCIPHER_CRYPTO_CUSTOM=orbimail_crypto"

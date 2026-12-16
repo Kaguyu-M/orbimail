@@ -64,6 +64,13 @@
     const n = await app.askText(tr("Nouveau dossier"), tr("Nom"));
     if (n?.trim()) app.run(() => api.folderCreate(account, parent, n.trim()));
   }
+  async function dedupe(account: string, folder: number) {
+    const ids = await app.run(() => api.dupes(account, folder));
+    if (!ids) return;
+    if (!ids.length) return void app.toast(tr("Aucun message en double."));
+    if (await app.confirm(tr("{n} message(s) présent(s) plusieurs fois dans un même dossier. Garder un seul exemplaire de chacun et mettre les autres à la corbeille ?", { n: ids.length }), tr("Mettre à la corbeille")))
+      if (await app.run(async () => (await api.act(ids, { kind: "trash" }), true))) app.toast(tr("{n} doublon(s) supprimé(s).", { n: ids.length }));
+  }
   const addFeed = () => app.addFeed();
   function folderMenu(f: Folder, label: string): MenuItem[] {
     const rss = app.account(f.account_id)?.kind === "rss";
@@ -90,6 +97,7 @@
         const n = await app.run(() => api.rulesRun(f.id, null));
         if (n !== undefined) app.toast(tr("{n} message(s) traité(s).", { n }));
       } },
+      { label: tr("Supprimer les doublons…"), icon: "trash", disabled: rss || f.role === "trash" || f.total < 2, action: () => dedupe(f.account_id, f.id) },
       { label: tr("Importer dans ce dossier…"), icon: "download", disabled: rss, action: () => app.importDialog(f.id) },
       { label: tr("Exporter le dossier (mbox)…"), icon: "upload", action: () => app.exportDialog("folder", f.id, label, "mbox") },
     ];
@@ -99,6 +107,7 @@
     return [
       { label: tr("Envoyer et recevoir"), icon: "refresh", action: () => app.sync(a.id) },
       { label: tr("Nouveau dossier…"), icon: "newfolder", action: () => create(a.id, null) },
+      { label: tr("Supprimer les doublons…"), icon: "trash", action: () => dedupe(a.id, 0) },
       { sep: true },
       { label: tr("Paramètres du compte…"), icon: "settings", disabled: a.kind === "local", action: () => (app.accountDlg = { ...a }) },
     ];

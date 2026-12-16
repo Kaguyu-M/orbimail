@@ -160,6 +160,8 @@ async function windows() {
   } finally {
     await stop();
     // normally removed by the last step: this only matters after a crash
+    const key = path.join(tmp, "donnees/orbimail.cle");
+    if (fs.existsSync(key)) ids.add(`copie-${fs.readFileSync(key, "utf8").trim()}`);
     for (const id of ids) spawnSync("cmdkey", [`/delete:${id}.orbimail`]);
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   }

@@ -571,7 +571,7 @@ impl Into<'_> {
         let mut id = 0;
         for part in [self.top.as_str(), name].iter().flat_map(|p| p.split('/')).filter(|p| !p.is_empty()) {
             path = if path.is_empty() { part.into() } else { format!("{path}/{part}") };
-            id = self.db.folder_upsert(&a.id, &path, &path, "", "/", true)?;
+            id = self.db.folder_local(&a.id, &path)?;
         }
         let f = self.db.folder(id)?;
         self.folders.insert(name.into(), f.clone());

@@ -15,7 +15,7 @@ whose look comes from [Orbiterm](https://github.com/Kaguyu-M/orbiterm).
 | Search | full text and operators (`from:` `to:` `subject:` `in:` `tag:` `has:attachment` `is:unread` `after:7d` `larger:5M` `/expression/`, `-` to exclude) |
 | Writing | rich or plain text editor, signatures per account, templates, quick texts (word + Tab), **undo send**, **scheduled sending**, mail merge, read receipt, forgotten attachment warning |
 | Automation | rules on arrival, quick actions (Ctrl+1 to 9), command palette (Ctrl+K), editable shortcuts |
-| Privacy | remote images blocked, **trackers** spotted and named, warning when a link does not lead where it says, one-click unsubscribe, **OpenPGP** (signature, encryption) |
+| Privacy | remote images blocked, **trackers** spotted and named, warning when a link does not lead where it says, one-click unsubscribe, **OpenPGP** and **S/MIME** signature and encryption, optional encrypted local copy, **learning junk filter** running on this computer, translation by the service of your choice |
 | Calendar, tasks | CalDAV, local or online (ICS) calendars, day / week / month / list views, recurrence, reminders, invitations sent and received, quick add “Lunch tomorrow 12:30 @ Lyon” |
 | Contacts | CardDAV and local address books, mailing lists, duplicate merging, birthdays, vCard and CSV import |
 | Others | notes, all attachments in one view, RSS / Atom feeds, Teams / Slack / WhatsApp Web in tabs |
@@ -54,8 +54,11 @@ chosen by hand; they are only read. A second import doubles nothing. Passwords a
 
 ## Security
 
-Passwords and keys: only in the system keyring (Windows Credential Manager, Secret Service on Linux). Messages kept offline
-are in an **unencrypted** file of your profile: encrypt the disk (BitLocker, LUKS) if the computer can be stolen.
+Passwords and keys: only in the system keyring (Windows Credential Manager, Secret Service on Linux). 
+Messages kept offline are in a file of your profile, in clear at first. Settings → Security → “Encrypt the local copy…”
+encrypts it (SQLCipher, AES-256), and the backups too. Write down the **recovery key** that is shown: it is needed if the
+keyring is lost or to restore a backup on another computer, and nobody can recover it. The former clear file is deleted, but a
+disk may keep traces of it: encrypting the disk too (BitLocker, LUKS) remains the best protection against theft.
 
 ## Licence
 
