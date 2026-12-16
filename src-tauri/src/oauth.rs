@@ -16,22 +16,41 @@ use crate::error::{AppError, AppResult};
 use crate::secrets;
 
 struct Provider {
-    auth: &'static str,
-    token: &'static str,
+    auth: String,
+    token: String,
     scope: &'static str,
+    /// name of this computer in the return address: Microsoft only ignores the port for
+    /// "localhost", Google asks for the numeric address
+    back: &'static str,
+}
+
+/// Identifiers registered for Orbimail: (provider, identifier, secret). Google gives a "secret" to
+/// installed applications too, which it does not treat as one. Empty: the user gives their own,
+/// and theirs always comes first.
+const BUILT_IN: [(&str, &str, &str); 2] = [("google", "", ""), ("microsoft", "", "")];
+
+fn built_in(p: &str) -> Option<(&'static str, &'static str)> {
+    BUILT_IN.iter().find(|b| b.0 == p && !b.1.is_empty()).map(|b| (b.1, b.2))
+}
+
+/// Providers usable without any setting.
+pub fn ready() -> Vec<&'static str> {
+    BUILT_IN.iter().filter(|b| !b.1.is_empty()).map(|b| b.0).collect()
 }
 
 fn provider(p: &str) -> AppResult<Provider> {
     match p {
         "google" => Ok(Provider {
-            auth: "https://accounts.google.com/o/oauth2/v2/auth",
-            token: "https://oauth2.googleapis.com/token",
-            scope: "https://mail.google.com/ https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/carddav",
+            auth: "https://accounts.google.com/o/oauth2/v2/auth".into(),
+            token: "https://oauth2.googleapis.com/token".into(),
+            back: "127.0.0.1",
+            scope: "openid email profile https://mail.google.com/ https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/carddav",
         }),
         "microsoft" => Ok(Provider {
-            auth: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
-            token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-            scope: "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access",
+            auth: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize".into(),
+            token: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
+            back: "localhost",
+            scope: "openid email profile https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access",
         }),
         _ => Err(AppError::Config(tr!("fournisseur inconnu : {p}", "unknown provider: {p}"))),
     }
@@ -48,11 +67,16 @@ pub fn load_clients(db: &Db) {
     }
 }
 
-fn client(p: &str) -> AppResult<String> {
-    CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).get(p).filter(|c| !c.is_empty()).cloned().ok_or_else(|| {
+/// Identifier and secret (empty: none) the program presents itself with.
+fn client(p: &str) -> AppResult<(String, String)> {
+    let own = CLIENTS.lock().unwrap_or_else(|e| e.into_inner()).get(p).filter(|c| !c.is_empty()).cloned();
+    if let Some(id) = own {
+        return Ok((id, secrets::saved_password(&format!("oauth-secret-{p}")).unwrap_or_default()));
+    }
+    built_in(p).map(|(i, s)| (i.into(), s.into())).ok_or_else(|| {
         AppError::Config(tr!(
-            "La connexion {p} demande un identifiant d'application : Paramètres → Comptes → Connexion Google / Microsoft.",
-            "Signing in with {p} needs an application identifier: Settings → Accounts → Google / Microsoft sign-in."
+            "La connexion {p} demande un identifiant d'application : Paramètres → Avancé → Connexion par navigateur.",
+            "Signing in with {p} needs an application identifier: Settings → Advanced → Browser sign-in."
         ))
     })
 }
@@ -66,6 +90,8 @@ struct Token {
     #[serde(default)]
     expires_in: u64,
     #[serde(default)]
+    id_token: String,
+    #[serde(default)]
     error: String,
     #[serde(default)]
     error_description: String,
@@ -74,7 +100,7 @@ struct Token {
 async fn ask(p: &Provider, form: &[(&str, &str)]) -> AppResult<Token> {
     let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(form).finish();
     let r = reqwest::Client::new()
-        .post(p.token)
+        .post(&p.token)
         .header("content-type", "application/x-www-form-urlencoded")
         .timeout(Duration::from_secs(30))
         .body(body)
@@ -101,8 +127,7 @@ pub async fn access_token(id: &str, prov: &str) -> AppResult<String> {
     }
     let p = provider(prov)?;
     let refresh = secrets::get_password(&format!("{id}#oauth"))?.ok_or_else(|| AppError::Auth(tr!("connexion {prov} à refaire", "sign in with {prov} again")))?;
-    let cid = client(prov)?;
-    let secret = secrets::saved_password(&format!("oauth-secret-{prov}")).unwrap_or_default();
+    let (cid, secret) = client(prov)?;
     let mut form = vec![("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("client_id", cid.as_str())];
     if !secret.is_empty() {
         form.push(("client_secret", &secret));
@@ -122,16 +147,50 @@ fn random() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 
-/// Full sign-in: `open` shows the page in the browser, the answer comes back on 127.0.0.1.
-pub async fn sign_in(id: &str, prov: &str, email: &str, open: impl FnOnce(&str) -> AppResult<()>) -> AppResult<()> {
-    let p = provider(prov)?;
-    let cid = client(prov)?;
+/// Who signed in, as said by the provider.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Who {
+    pub email: String,
+    pub name: String,
+    /// Microsoft: the name to log in with, when it is not the address
+    preferred_username: String,
+}
+
+impl Who {
+    /// Read without checking the signature: it comes straight from the provider, over TLS.
+    fn of(id_token: &str) -> Who {
+        let b = id_token.split('.').nth(1).and_then(|p| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p.trim_end_matches('=')).ok());
+        let mut w: Who = b.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if !w.email.contains('@') {
+            w.email = if w.preferred_username.contains('@') { w.preferred_username.clone() } else { String::new() };
+        }
+        w
+    }
+
+    pub fn login(&self) -> &str {
+        if self.preferred_username.contains('@') { &self.preferred_username } else { &self.email }
+    }
+}
+
+/// Full sign-in: `open` shows the page in the browser, the answer comes back on this computer.
+pub async fn sign_in(id: &str, prov: &str, email: &str, open: impl FnOnce(&str) -> AppResult<()>) -> AppResult<Who> {
+    let t = authorize(&provider(prov)?, &client(prov)?, email, open).await?;
+    if t.refresh_token.is_empty() {
+        return Err(AppError::Auth(tr!("aucun accès durable accordé", "no lasting access granted")));
+    }
+    secrets::set_password(&format!("{id}#oauth"), &t.refresh_token)?;
+    remember(id, &t);
+    Ok(Who::of(&t.id_token))
+}
+
+async fn authorize(p: &Provider, (cid, secret): &(String, String), email: &str, open: impl FnOnce(&str) -> AppResult<()>) -> AppResult<Token> {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let redirect = format!("http://127.0.0.1:{}", l.local_addr()?.port());
+    let redirect = format!("http://{}:{}", p.back, l.local_addr()?.port());
     let (verifier, state) = (random(), random());
     let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let u = url::Url::parse_with_params(
-        p.auth,
+        &p.auth,
         &[
             ("client_id", cid.as_str()),
             ("redirect_uri", &redirect),
@@ -169,22 +228,80 @@ pub async fn sign_in(id: &str, prov: &str, email: &str, open: impl FnOnce(&str) 
     })
     .await
     .map_err(|_| AppError::Auth(tr!("connexion non terminée dans le navigateur", "sign-in not finished in the browser")))??;
-    let secret = secrets::saved_password(&format!("oauth-secret-{prov}")).unwrap_or_default();
     let mut form = vec![
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
         ("redirect_uri", &redirect),
-        ("client_id", &cid),
+        ("client_id", cid),
         ("code_verifier", &verifier),
     ];
     if !secret.is_empty() {
-        form.push(("client_secret", &secret));
+        form.push(("client_secret", secret));
     }
-    let t = ask(&p, &form).await?;
-    if t.refresh_token.is_empty() {
-        return Err(AppError::Auth(tr!("aucun accès durable accordé", "no lasting access granted")));
+    ask(p, &form).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A provider made for the test: the "browser" goes straight back to the program, and the
+    /// token is given only for the right code, verifier and return address.
+    #[tokio::test]
+    async fn whole_sign_in() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let asked: std::sync::Arc<Mutex<HashMap<String, String>>> = Default::default();
+        let seen = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                let mut req = String::new();
+                let mut buf = [0u8; 4096];
+                // headers and body may come apart
+                while !req.contains("client_secret=") {
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    req.push_str(&String::from_utf8_lossy(&buf[..n]));
+                }
+                let form: HashMap<String, String> = url::form_urlencoded::parse(req.rsplit("\r\n").next().unwrap_or_default().as_bytes()).into_owned().collect();
+                let want = seen.lock().unwrap().clone();
+                let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(form["code_verifier"].as_bytes()));
+                let ok = form["code"] == "c0de" && challenge == want["code_challenge"] && form["redirect_uri"] == want["redirect_uri"] && form["client_secret"] == "shh";
+                let who = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"email":"marie@x.fr","name":"Marie","preferred_username":"mdurand@x.fr"}"#);
+                let body = if ok { format!(r#"{{"access_token":"a","refresh_token":"r","expires_in":3600,"id_token":"h.{who}.s"}}"#) } else { r#"{"error":"invalid_grant"}"#.into() };
+                let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+            }
+        });
+        let p = Provider { auth: format!("{base}/auth"), token: format!("{base}/token"), scope: "openid", back: "localhost" };
+        let browser = |code: &'static str, state: Option<&'static str>| {
+            let asked = asked.clone();
+            move |u: &str| {
+                let q: HashMap<String, String> = url::Url::parse(u).unwrap().query_pairs().into_owned().collect();
+                assert!(q["redirect_uri"].starts_with("http://localhost:"));
+                *asked.lock().unwrap() = q.clone();
+                let back = format!("{}/?state={}&{code}", q["redirect_uri"].replace("localhost", "127.0.0.1"), state.unwrap_or(&q["state"]));
+                tokio::spawn(async move { reqwest::get(back).await });
+                Ok(())
+            }
+        };
+        let id = ("id".to_string(), "shh".to_string());
+        let t = authorize(&p, &id, "", browser("code=c0de", None)).await.unwrap();
+        assert_eq!((t.access_token.as_str(), t.refresh_token.as_str()), ("a", "r"));
+        let w = Who::of(&t.id_token);
+        assert_eq!((w.email.as_str(), w.name.as_str(), w.login()), ("marie@x.fr", "Marie", "mdurand@x.fr"));
+        assert!(authorize(&p, &id, "", browser("code=autre", None)).await.is_err());
+        assert!(authorize(&p, &id, "", browser("error=access_denied", None)).await.is_err());
+        // an answer that was not asked for is ignored: the sign-in keeps waiting
+        let early = tokio::time::timeout(Duration::from_millis(600), authorize(&p, &id, "", browser("code=c0de", Some("autre")))).await;
+        assert!(early.is_err());
     }
-    secrets::set_password(&format!("{id}#oauth"), &t.refresh_token)?;
-    remember(id, &t);
-    Ok(())
+
+    #[test]
+    fn identity() {
+        assert_eq!(Who::of("").email, "");
+        let t = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"preferred_username":"x@outlook.com"}"#);
+        assert_eq!(Who::of(&format!("a.{t}.b")).email, "x@outlook.com");
+    }
 }

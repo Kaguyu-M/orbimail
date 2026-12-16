@@ -14,18 +14,23 @@ pub mod error;
 pub mod feeds;
 pub mod ical;
 pub mod imap;
+pub mod migrate;
 pub mod mime;
 pub mod model;
 pub mod net;
 pub mod oauth;
+pub mod outlook;
 pub mod pgp;
 pub mod pim;
 pub mod pop3;
 pub mod reader;
+pub mod pst;
+pub mod rtf;
 pub mod search;
 pub mod secrets;
 pub mod system;
 pub mod transfer;
+pub mod updater;
 pub mod xml;
 
 use std::path::PathBuf;
@@ -174,6 +179,13 @@ pub fn run() {
             system::autostart_set,
             system::default_mail,
             system::quit,
+            migrate::migrate_sources,
+            migrate::migrate_scan,
+            migrate::migrate_run,
+            migrate::migrate_stop,
+            updater::update_check,
+            updater::update_download,
+            updater::update_install,
             commands::set_lang,
             commands::boot,
             commands::prefs_save,

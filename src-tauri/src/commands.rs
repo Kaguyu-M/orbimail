@@ -34,6 +34,7 @@ pub async fn boot(e: Eng<'_>) -> AppResult<Value> {
         "prefs": prefs,
         "accounts": e.db.accounts()?,
         "statuses": e.statuses(),
+        "oauth": oauth::ready(),
         "version": env!("CARGO_PKG_VERSION"),
         "dir": e.db.dir,
         "args": std::env::args().skip(1).collect::<Vec<_>>(),
@@ -124,15 +125,29 @@ pub async fn account_delete(e: Eng<'_>, id: String) -> AppResult<()> {
     Ok(())
 }
 
-/// Sign-in with Google or Microsoft in the browser of the system; the account gets its id.
+/// Sign-in with Google or Microsoft in the browser of the system; the account gets its id and,
+/// when it has none yet, its address and its servers.
 #[tauri::command]
 pub async fn account_oauth(app: AppHandle, e: Eng<'_>, mut account: Account) -> AppResult<Account> {
     oauth::load_clients(&e.db);
     if account.id.is_empty() {
         account.id = uuid::Uuid::new_v4().to_string();
     }
-    oauth::sign_in(&account.id, &account.provider, &account.email, |u| app.opener().open_url(u, None::<&str>).map_err(|x| AppError::Other(x.to_string()))).await?;
+    let who = oauth::sign_in(&account.id, &account.provider, &account.email, |u| app.opener().open_url(u, None::<&str>).map_err(|x| AppError::Other(x.to_string()))).await?;
     account.auth = "oauth".into();
+    if account.in_host.is_empty() {
+        if account.email.is_empty() || !who.email.is_empty() && account.email.eq_ignore_ascii_case(who.login()) {
+            account.email = who.email.clone();
+        }
+        account.login = if who.login().is_empty() { account.email.clone() } else { who.login().into() };
+        if account.name.is_empty() {
+            account.name = who.name.clone();
+        }
+        if account.label.is_empty() {
+            account.label = account.email.clone();
+        }
+        crate::discover::signed_in(&mut account);
+    }
     if let Err(x) = check(&account).await {
         if e.db.account(&account.id).is_err() {
             let _ = secrets::delete_password(&format!("{}#oauth", account.id));

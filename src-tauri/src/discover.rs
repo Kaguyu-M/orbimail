@@ -73,6 +73,20 @@ fn apply(a: &mut Account, k: &Known) {
     }
 }
 
+/// Settings of an account signed in with Google or Microsoft: no search needed.
+pub fn signed_in(a: &mut Account) {
+    let domain = a.email.rsplit('@').next().unwrap_or_default().to_lowercase();
+    let mine = |k: &&Known| k.6 == a.provider;
+    if let Some(k) = KNOWN.iter().filter(mine).find(|k| k.0.contains(&domain.as_str())).or_else(|| HOSTED.iter().find(mine)) {
+        apply(a, k);
+        (a.in_port, a.in_security) = (993, "tls".into());
+    }
+    if a.provider == "google" {
+        // two services, each with its own address
+        a.dav_url = format!("https://apidata.googleusercontent.com/caldav/v2/{0}/user https://www.googleapis.com/carddav/v1/principals/{0}/", a.email);
+    }
+}
+
 /// Names and ports of the MX or SRV records of a name, preferred first.
 async fn records(dns: &TokioResolver, name: &str, kind: RecordType) -> Vec<(String, u16)> {
     let Ok(Ok(l)) = tokio::time::timeout(Duration::from_secs(8), dns.lookup(format!("{name}."), kind)).await else { return vec![] };
@@ -250,6 +264,20 @@ fn autoconfig(xml: &str, email: &str, a: &mut Account) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_in_accounts() {
+        let of = |provider: &str, email: &str| {
+            let mut a = Account { provider: provider.into(), email: email.into(), ..Default::default() };
+            signed_in(&mut a);
+            a
+        };
+        assert_eq!(of("microsoft", "x@hotmail.fr").smtp_host, "smtp-mail.outlook.com");
+        assert_eq!(of("microsoft", "x@societe.fr").smtp_host, "smtp.office365.com");
+        let g = of("google", "x@societe.fr");
+        assert_eq!((g.in_host.as_str(), g.in_port, g.save_sent), ("imap.gmail.com", 993, false));
+        assert_eq!(g.dav_url.split(' ').count(), 2);
+    }
 
     #[test]
     fn reads_autoconfig() {

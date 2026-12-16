@@ -30,6 +30,8 @@
   import { actionOf, comboOf, menuLabel, quickIndex, type ActionId } from "$lib/shortcuts";
   import Sidebar from "$lib/Sidebar.svelte";
   import TasksView from "$lib/TasksView.svelte";
+  import MigrateDialog from "$lib/MigrateDialog.svelte";
+  import UpdateDialog from "$lib/UpdateDialog.svelte";
   import { theme } from "$lib/theme.svelte";
   import Toolbar, { type ToolButton } from "$lib/Toolbar.svelte";
   import { emptyContact } from "$lib/api";
@@ -185,7 +187,7 @@
     { label: tr("Fichier"), items: () => [
       it("compose", tr("Nouveau message"), "compose"), it("newEvent", tr("Nouvel événement"), "calendar"), it("newTask", tr("Nouvelle tâche"), "task"), it("newContact", tr("Nouveau contact"), "contacts"), { sep: true },
       { label: tr("Ajouter un compte…"), icon: "plus", action: () => (app.accountDlg = {}) }, { label: tr("S'abonner à un flux…"), icon: "rss", action: () => app.addFeed() }, it("sync", tr("Envoyer et recevoir"), "refresh"), { sep: true },
-      { label: tr("Importer…"), icon: "download", action: () => app.importDialog() }, { label: tr("Sauvegarder…"), icon: "save", action: () => app.backupDialog() }, { label: tr("Restaurer…"), icon: "upload", action: () => app.restoreDialog() }, { sep: true },
+      { label: tr("Importer…"), icon: "download", action: () => app.importDialog() }, { label: tr("Venir de Thunderbird ou d'Outlook…"), icon: "download", action: () => (app.migrate = {}) }, { label: tr("Sauvegarder…"), icon: "save", action: () => app.backupDialog() }, { label: tr("Restaurer…"), icon: "upload", action: () => app.restoreDialog() }, { sep: true },
       it("print", tr("Imprimer…"), "print", one === null), it("closeTab", tr("Fermer l'onglet"), "close", ["home", "mail"].includes(app.active.kind)), { label: tr("Quitter"), icon: "exit", action: () => api.quit() },
     ] },
     { label: tr("Message"), items: () => [
@@ -213,7 +215,7 @@
       { label: tr("Comptes…"), icon: "mail", action: () => (app.settings = "accounts") }, it("settings", tr("Paramètres…"), "settings"),
     ] },
     { label: tr("Aide"), items: () => [
-      { label: tr("Raccourcis clavier…"), icon: "keyboard", action: () => (app.settings = "keys") }, { label: tr("Page du projet"), icon: "browser", action: () => app.openLink("https://github.com/Kaguyu-M/orbimail") }, { sep: true }, { label: tr("À propos d'Orbimail"), icon: "info", action: () => (app.about = true) },
+      { label: tr("Raccourcis clavier…"), icon: "keyboard", action: () => (app.settings = "keys") }, { label: tr("Page du projet"), icon: "browser", action: () => app.openLink("https://github.com/Kaguyu-M/orbimail") }, { label: tr("Rechercher les mises à jour…"), icon: "download", action: () => void app.checkUpdate() }, { sep: true }, { label: tr("À propos d'Orbimail"), icon: "info", action: () => (app.about = true) },
     ] },
   ]);
   function below(e: MouseEvent, items: MenuItem[]) {
@@ -342,10 +344,12 @@
 {#if app.eventDlg}{#key app.eventDlg}<EventDialog />{/key}{/if}
 {#if app.contactDlg}{#key app.contactDlg}<ContactDialog />{/key}{/if}
 {#if app.palette}<Palette {run} />{/if}
+{#if app.migrate}<MigrateDialog />{/if}
+{#if app.update}<UpdateDialog info={app.update} />{/if}
 {#if app.about}
   <Modal title={tr("À propos d'Orbimail")} onclose={() => (app.about = false)} width="420px">
     <div class="about"><Logo size={84} /><h2>Orbimail {app.version}</h2><p>{tr("Courrier, agenda, contacts et messageries dans une seule fenêtre.")}</p><p class="muted">{tr("Logiciel libre, licence MIT.")}</p></div>
-    {#snippet actions()}<button class="primary" onclick={() => (app.about = false)}>{tr("Fermer")}</button>{/snippet}
+    {#snippet actions()}<button onclick={() => ((app.about = false), app.checkUpdate())}>{tr("Rechercher les mises à jour…")}</button><button class="primary" onclick={() => (app.about = false)}>{tr("Fermer")}</button>{/snippet}
   </Modal>
 {/if}
 <Prompts />

@@ -53,6 +53,10 @@ export const DEFAULTS = {
   reminder: 15,
   close_to_tray: false,
   backup_days: 1,
+  /** look for a new version at start-up, then once a day */
+  updateCheck: true,
+  /** version the user does not want to hear about */
+  updateSkip: "",
   oauth_google_id: "",
   oauth_microsoft_id: "",
   keys: {} as KeyMap,

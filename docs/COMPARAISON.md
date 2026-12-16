@@ -1,6 +1,6 @@
 # Orbimail et les autres clients
 
-État à la version 0.1.0.
+État après la version 0.1.1.
 
 ## Repris d'eM Client
 
@@ -23,7 +23,7 @@
 | Pièces jointes envoyées par un nuage (OneDrive, Dropbox, Nextcloud…) | **non** |
 | Catégories de la boîte de réception | **non** ; étiquettes, règles et dossiers intelligents |
 | Suppression des messages en double | **non** ; contacts seulement |
-| Import direct d'Outlook ou de Thunderbird | **non** ; fichiers mbox, eml, ics, vcf et csv |
+| Import direct d'Outlook ou de Thunderbird | oui : profil Thunderbird, fichiers Outlook .pst (pas les .ost, dont le contenu est sur le serveur) ; mots de passe à ressaisir |
 | Éditeur de thèmes | **non** ; huit palettes fournies, dont six à la fois en style classique et en style moderne |
 | Applications mobiles | **non** |
 
@@ -41,6 +41,6 @@
 
 ## Autres limites connues
 
-- Pas de mise à jour depuis l'application.
+- Mise à jour depuis l'application : installeur Windows seulement, et pour les versions signées ; ailleurs, Orbimail prévient et ouvre la page de téléchargement.
 - La copie locale des messages n'est pas chiffrée.
-- Connexion Google ou Microsoft par navigateur : l'utilisateur doit fournir un identifiant d'application.
+- Connexion Google ou Microsoft par navigateur : une fois par fournisseur, il faut créer un identifiant d'application gratuit ; Orbimail donne la marche à suivre.

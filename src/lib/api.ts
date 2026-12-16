@@ -3,6 +3,34 @@ import { invoke } from "@tauri-apps/api/core";
 
 export const IS_WINDOWS = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 
+/** last version published */
+export interface Update {
+  latest: string;
+  newer: boolean;
+  url: string;
+  kind: string;
+  file: string;
+  hint: string;
+}
+export interface MigrateSource {
+  kind: "thunderbird" | "outlook";
+  path: string;
+  name: string;
+}
+export interface MigrateScan {
+  accounts: Account[];
+  folders: { id: string; name: string; count: number; size: number; remote: boolean }[];
+  contacts: number;
+  events: number;
+}
+export interface MigrateDone {
+  mails: number;
+  contacts: number;
+  events: number;
+  known: number;
+  lost: number;
+  cancelled: boolean;
+}
 export interface Account {
   id: string;
   kind: string;
@@ -343,6 +371,8 @@ export interface Boot {
   prefs: Record<string, unknown> | null;
   accounts: Account[];
   statuses: Status[];
+  /** providers whose browser sign-in needs no setting */
+  oauth: string[];
   version: string;
   dir: string;
   args: string[];
@@ -415,6 +445,15 @@ export const api = {
   libDelete: (kind: keyof Lib, id: string) => invoke<void>("lib_delete", { kind, id }),
   feedAdd: (url: string) => invoke<number>("feed_add", { url }),
 
+
+  updateCheck: () => invoke<Update>("update_check"),
+  updateDownload: (version: string) => invoke<void>("update_download", { version }),
+  updateInstall: () => invoke<void>("update_install"),
+
+  migrateSources: () => invoke<MigrateSource[]>("migrate_sources"),
+  migrateScan: (kind: string, path: string, password: string) => invoke<MigrateScan>("migrate_scan", { kind, path, password }),
+  migrateRun: (kind: string, path: string, password: string, want: { folders: string[]; contacts: boolean; events: boolean }) => invoke<MigrateDone>("migrate_run", { kind, path, password, want }),
+  migrateStop: () => invoke<void>("migrate_stop"),
 
   pgpList: () => invoke<KeyInfo[]>("pgp_list"),
   pgpGenerate: (name: string, email: string) => invoke<void>("pgp_generate", { name, email }),

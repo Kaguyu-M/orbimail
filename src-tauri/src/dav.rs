@@ -227,8 +227,24 @@ impl Dav {
         u.join(&h).ok()
     }
 
-    /// Calendars, task lists and address books found from a base address.
-    pub async fn discover(&self, base: &str, account: &str) -> AppResult<Vec<Cal>> {
+    /// Calendars, task lists and address books found from a base address; several, separated by a
+    /// space, when calendars and contacts are two services (Google): one may fail.
+    pub async fn discover(&self, bases: &str, account: &str) -> AppResult<Vec<Cal>> {
+        let mut out: Vec<Cal> = vec![];
+        let mut failed = None;
+        for b in bases.split_whitespace() {
+            match self.discover_one(b, account).await {
+                Ok(l) => out.extend(l),
+                Err(e) => failed = Some(e),
+            }
+        }
+        match failed {
+            Some(e) if out.is_empty() => Err(e),
+            _ => Ok(out),
+        }
+    }
+
+    async fn discover_one(&self, base: &str, account: &str) -> AppResult<Vec<Cal>> {
         let base = Url::parse(base)?;
         let mut tries = vec![base.clone()];
         tries.extend(["/.well-known/caldav", "/.well-known/carddav"].iter().filter_map(|p| base.join(p).ok()));
@@ -238,7 +254,12 @@ impl Dav {
         }
         let mut homes: Vec<Url> = vec![];
         for t in &tries {
-            let Some(p) = self.href_prop(t, "current-user-principal", "d:current-user-principal").await else { continue };
+            let p = match self.href_prop(t, "current-user-principal", "d:current-user-principal").await {
+                Some(p) => p,
+                // the base address may itself be the principal (Google)
+                None if *t == base => base.clone(),
+                None => continue,
+            };
             for (n, x) in [("calendar-home-set", "c:calendar-home-set"), ("addressbook-home-set", "r:addressbook-home-set")] {
                 if let Some(h) = self.href_prop(&p, n, x).await
                     && !homes.contains(&h)

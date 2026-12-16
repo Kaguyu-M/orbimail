@@ -34,7 +34,7 @@
     <div class="brand"><Logo size={72} /><div><div class="name">Orbimail</div><div class="muted">{longDay(new Date())}</div></div></div>
     {#if !app.mailAccounts.length}
       <p class="hello">{tr("Bienvenue ! Ajoutez une adresse pour commencer : Orbimail trouve seul les réglages de la plupart des fournisseurs.")}</p>
-      <div class="big"><button class="primary" onclick={() => (app.accountDlg = {})}><Icon name="plus" size={18} /> {tr("Ajouter un compte")}</button><button onclick={() => app.importDialog()}><Icon name="download" size={22} /> {tr("Importer des fichiers")}</button></div>
+      <div class="big"><button class="primary" onclick={() => (app.accountDlg = {})}><Icon name="plus" size={18} /> {tr("Ajouter un compte")}</button><button onclick={() => app.importDialog()}><Icon name="download" size={22} /> {tr("Importer des fichiers")}</button><button onclick={() => (app.migrate = {})}><Icon name="download" size={22} /> {tr("Venir de Thunderbird ou d'Outlook")}</button></div>
     {:else}
       <div class="big">
         <button onclick={() => app.compose()}><Icon name="compose" size={24} /> {tr("Nouveau message")}</button>

@@ -14,6 +14,7 @@ case "$1" in
     sshpass -e ssh $OPT "$VM" 'mkdir -p ~/orbimail-essais'
     sshpass -e scp -q $OPT "$3" "$VM:orbimail-essais/orbimail.deb"
     sshpass -e scp -q $OPT "$HERE/distant.sh" "$VM:orbimail-essais/distant.sh"
+    sshpass -e scp -q -r $OPT "$HERE/thunderbird" "$VM:orbimail-essais/"
     root 'sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends xvfb xauth dbus gnome-keyring webkitgtk-webdriver && apt-get install -y -qq --reinstall ./orbimail-essais/orbimail.deb"' 2>&1 | tail -3
     sshpass -e ssh $OPT "$VM" 'command -v orbimail; . /etc/os-release; echo "$PRETTY_NAME"' ;;
   ouvrir)

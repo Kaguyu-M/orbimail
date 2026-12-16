@@ -7,6 +7,7 @@ use crate::dav;
 use crate::db::{Db, now};
 use crate::error::{AppError, AppResult};
 use crate::ical::{self, Contact, Field};
+use crate::migrate::Flags;
 use crate::model::*;
 use crate::{imap, mime};
 
@@ -61,13 +62,13 @@ pub fn apply_restore(dir: &Path) -> std::io::Result<()> {
 }
 
 /// Adds a message file to a folder without touching a server.
-fn add(db: &Db, f: &Folder, raw: &[u8], seen: bool) -> AppResult<bool> {
+pub fn add(db: &Db, f: &Folder, raw: &[u8], flags: Flags) -> AppResult<bool> {
     let mut m = mime::summary(raw);
     if !db.by_mid(&f.account_id, &m.mid)?.iter().all(|x| x.folder_id != f.id) {
         return Ok(false);
     }
     m.uid = db.local_uid(f.id)?;
-    m.seen = seen;
+    (m.seen, m.flagged, m.answered, m.forwarded, m.draft) = (flags.seen, flags.flagged, flags.answered, flags.forwarded, flags.draft);
     if m.date <= 0 {
         m.date = now();
     }
@@ -80,8 +81,18 @@ fn add(db: &Db, f: &Folder, raw: &[u8], seen: bool) -> AppResult<bool> {
     }
 }
 
+/// State Mozilla programs write in the message itself; None when it was deleted (it stays in the
+/// file until the folder is compacted).
+pub fn mozilla(raw: &[u8]) -> Option<Flags> {
+    let head = String::from_utf8_lossy(&raw[..raw.len().min(4000)]).into_owned();
+    let v = head.lines().find_map(|l| l.strip_prefix("X-Mozilla-Status: ")).and_then(|v| u32::from_str_radix(v.trim(), 16).ok());
+    let Some(v) = v else { return Some(Flags { seen: true, ..Default::default() }) };
+    let on = |bit: u32| v & bit != 0;
+    (!on(8)).then(|| Flags { seen: on(1), answered: on(2), flagged: on(4), forwarded: on(0x1000), draft: false })
+}
+
 /// Splits an mbox on its "From " lines; `each` receives every message.
-fn mbox(r: impl Read, mut each: impl FnMut(&[u8]) -> AppResult<()>) -> AppResult<()> {
+pub fn mbox(r: impl Read, mut each: impl FnMut(&[u8]) -> AppResult<()>) -> AppResult<()> {
     let mut r = BufReader::new(r);
     let mut cur: Vec<u8> = vec![];
     let mut line = vec![];
@@ -155,7 +166,7 @@ pub fn import(db: &Db, path: &Path, folder: Option<i64>, cal: Option<i64>) -> Ap
                 }
             };
             if ext == "eml" {
-                n += add(db, &f, &std::fs::read(path)?, true)? as usize;
+                n += add(db, &f, &std::fs::read(path)?, Flags { seen: true, ..Default::default() })? as usize;
             } else {
                 let mut head = [0u8; 5];
                 let got = std::fs::File::open(path)?.read(&mut head)?;
@@ -163,10 +174,9 @@ pub fn import(db: &Db, path: &Path, folder: Option<i64>, cal: Option<i64>) -> Ap
                     return Err(AppError::Config(tr!("Format non reconnu : mbox, eml, ics, vcf ou csv attendu.", "Unknown format: mbox, eml, ics, vcf or csv expected.")));
                 }
                 mbox(std::fs::File::open(path)?, |raw| {
-                    // Thunderbird's own flags: bit 1 = read
-                    let m = String::from_utf8_lossy(&raw[..raw.len().min(4000)]).into_owned();
-                    let seen = m.lines().find_map(|l| l.strip_prefix("X-Mozilla-Status: ")).and_then(|v| u32::from_str_radix(v.trim(), 16).ok()).is_none_or(|v| v & 1 == 1);
-                    n += add(db, &f, raw, seen)? as usize;
+                    if let Some(flags) = mozilla(raw) {
+                        n += add(db, &f, raw, flags)? as usize;
+                    }
                     Ok(())
                 })?;
             }

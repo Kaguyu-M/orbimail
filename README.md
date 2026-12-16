@@ -19,7 +19,8 @@ Thunderbird et Betterbird, et l'apparence d'[Orbiterm](https://github.com/Kaguyu
 | Agenda, tâches | CalDAV, agendas locaux ou en ligne (ICS), vues jour / semaine / mois / liste, répétitions, rappels, invitations envoyées et reçues, ajout rapide « Déjeuner demain 12h30 @ Lyon » |
 | Contacts | CardDAV et carnets locaux, listes de diffusion, fusion des doublons, anniversaires, import vCard et CSV |
 | Autres | notes, toutes les pièces jointes en une vue, flux RSS / Atom, Teams / Slack / WhatsApp Web en onglets |
-| Données | import et export (mbox, eml, ics, vcf, csv), sauvegarde automatique, restauration |
+| Données | **reprise de Thunderbird et d'Outlook** (courrier, contacts, agendas, tâches, réglages des comptes), import et export (mbox, eml, ics, vcf, csv), sauvegarde automatique, restauration |
+| Mise à jour | nouvelle version signalée ; sous Windows, installée depuis l'application après vérification de sa signature |
 | Apparence | français et anglais, style moderne épuré ou style classique, chacun en crème, brun, gris clair, gris sombre, cyberpunk ou ASCII ; violet clair ou sombre en moderne |
 
 Ce qui manque par rapport à eM Client, Thunderbird et Betterbird : [`docs/COMPARAISON.md`](docs/COMPARAISON.md).
@@ -42,9 +43,14 @@ npx tauri build              # Linux : .deb et .rpm dans src-tauri/target/releas
 - **Domaine chez OVH** : adresse complète et mot de passe de l'adresse (celui du webmail). Le serveur est trouvé seul, aussi
   pour les offres Email Pro et Exchange.
 - **Gmail, iCloud, Yahoo** : créez un *mot de passe d'application* (Orbimail donne le lien).
-- **Outlook.com, Microsoft 365** : Microsoft n'accepte que la connexion par navigateur, d'une application déclarée. Créez un
-  identifiant gratuit sur [entra.microsoft.com](https://entra.microsoft.com) (type « client public »), puis collez-le dans Paramètres → Avancé.
+- **Outlook.com, Microsoft 365** : bouton « Microsoft » de la fenêtre d'ajout, puis connexion dans le navigateur. La première fois,
+  Microsoft demande un identifiant d'application, gratuit : Orbimail ouvre la page et donne les étapes. Le bouton « Google » marche de même.
   Exchange (EWS, Graph) n'est pas pris en charge : le compte doit autoriser IMAP et SMTP.
+
+## Venir d'un autre programme
+
+Menu Fichier → « Venir de Thunderbird ou d'Outlook… ». Le profil Thunderbird et les fichiers Outlook (.pst) sont trouvés seuls ou
+choisis à la main ; ils ne sont que lus. Un second import ne double rien. Les mots de passe ne sont pas repris.
 
 ## Sécurité
 

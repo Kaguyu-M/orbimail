@@ -15,7 +15,7 @@
     insecure_tls: false, aliases: [], enabled: true, save_sent: true, offline_days: 90, poll_minutes: 5, notify: true, signature: "", signature_reply: "", pop_delete: false, dav_url: "", pos: 0,
   };
   let a: Account = $state({ ...BLANK, color: COLORS[app.accounts.length % COLORS.length], name: app.mailAccounts[0]?.name ?? "", profile: app.mailAccounts.length ? app.prefs.profile || (given.kind === "dav" ? app.mailAccounts[0].profile : "pro") : "perso", ...given });
-  let step: "mail" | "server" = $state(isNew && given.kind !== "dav" ? "mail" : "server");
+  let step: "mail" | "server" | "id" = $state(isNew && given.kind !== "dav" && !given.in_host ? "mail" : "server");
   let password = $state("");
   let smtpPassword = $state("");
   let busy = $state("");
@@ -37,7 +37,71 @@
         ? ([/^/, () => tr("Adresse hébergée chez OVH : utilisez le mot de passe de l'adresse (celui du webmail), pas celui de l'espace client."), "https://www.ovhcloud.com/fr/mail/"] as const)
         : undefined),
   );
-  const clientId = $derived(a.provider === "google" ? app.prefs.oauth_google_id : a.provider === "microsoft" ? app.prefs.oauth_microsoft_id : "");
+  type Prov = "google" | "microsoft";
+  const PROV: Record<Prov, string> = { google: "Google", microsoft: "Microsoft" };
+  const known = (p: string) => app.oauth.includes(p) || !!(p === "google" ? app.prefs.oauth_google_id : app.prefs.oauth_microsoft_id);
+
+  // ---- sign-in with the browser: one button, the rest is found after it
+  let appId = $state("");
+  let appSecret = $state("");
+  const STEPS: Record<Prov, { url: string; list: string[] }> = $derived({
+    microsoft: {
+      url: "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade",
+      list: [
+        tr("Nom : Orbimail. Types de comptes : annuaires d'organisation et comptes Microsoft personnels."),
+        tr("URI de redirection : « Client public/natif », adresse http://localhost."),
+        tr("Validez, puis copiez l'« ID d'application (client) » ci-dessous."),
+      ],
+    },
+    google: {
+      url: "https://console.cloud.google.com/auth/clients/create",
+      list: [
+        tr("Créez un projet Orbimail et son écran de consentement (type externe), publié « En production » : en test, la connexion est à refaire tous les 7 jours."),
+        tr("Pour l'agenda et les contacts, activez aussi « CalDAV API » et « CardDAV API » dans la bibliothèque."),
+        tr("Créez un client « Application de bureau », puis copiez son ID et son code secret ci-dessous."),
+      ],
+    },
+  });
+  async function browser(p: Prov) {
+    error = "";
+    a = { ...a, provider: p, auth: "oauth", in_host: isNew ? "" : a.in_host };
+    if (!known(p)) return (busy = ""), void (step = "id");
+    busy = tr("Terminez la connexion dans votre navigateur…");
+    try {
+      const s = await api.accountOauth($state.snapshot(a) as Account);
+      await added(s);
+    } catch (x) {
+      error = errText(x);
+    }
+    busy = "";
+  }
+  async function saveId() {
+    const p = a.provider as Prov;
+    if (p === "google" && appSecret.trim()) {
+      if (!(await app.run(async () => (await api.secretSet("oauth-secret-google", appSecret.trim()), true)))) return;
+      appSecret = "";
+    }
+    app.prefs[p === "google" ? "oauth_google_id" : "oauth_microsoft_id"] = appId.trim();
+    await api.prefsSave($state.snapshot(app.prefs));
+    await browser(p);
+  }
+  /** A new account is in place: its folders, then its calendars. */
+  async function added(s: Account) {
+    app.accounts = (await api.boot()).accounts;
+    await app.loadFolders();
+    if (s.dav_url) {
+      busy = tr("Recherche des agendas et carnets…");
+      try {
+        const c = await api.davDiscover(s.id, s.dav_url);
+        await app.loadCals();
+        if (c) app.toast(tr("{n} agenda(s) et carnet(s) ajouté(s).", { n: c }));
+      } catch (x) {
+        app.toast(tr("Courrier configuré, mais pas les agendas : {text}", { text: errText(x) }), true);
+      }
+    }
+    app.accountDlg = null;
+    mail.goView("inbox");
+  }
 
   async function find(e?: Event) {
     e?.preventDefault();
@@ -47,7 +111,8 @@
       const f = await api.discover(a.email, password);
       tried = password;
       a = { ...a, ...f, id: a.id, label: a.label || a.email, name: a.name, color: a.color, profile: a.profile };
-      if (a.auth === "oauth" || !password) step = "server";
+      if (a.auth === "oauth") return await browser(a.provider as Prov);
+      if (!password) step = "server";
       else await save(true);
     } catch (x) {
       error = errKind(x) === "config" ? errText(x) : tr("Réglages introuvables, à compléter : {text}", { text: errText(x) });
@@ -129,7 +194,7 @@
 {/snippet}
 
 <Modal title={isNew ? (a.kind === "dav" ? tr("Compte CalDAV / CardDAV") : tr("Ajouter un compte")) : tr("Compte {name}", { name: a.label })} onclose={() => !busy && (app.accountDlg = null)} width="620px">
-  <form id="acc" onsubmit={(e) => (step === "mail" ? find(e) : (e.preventDefault(), save(true)))}>
+  <form id="acc" onsubmit={(e) => (step === "mail" ? find(e) : (e.preventDefault(), step === "id" ? saveId() : save(true)))}>
     <fieldset class="plain" disabled={!!busy}>
       {#if step === "mail"}
         <div class="g">
@@ -140,9 +205,20 @@
           <span>{tr("Mot de passe")}</span><input type="password" bind:value={password} autocomplete="off" />
           <span>{tr("Profil")}</span>
           <div class="r"><label><input type="radio" bind:group={a.profile} value="pro" /> {tr("Professionnel")}</label><label><input type="radio" bind:group={a.profile} value="perso" /> {tr("Personnel")}</label></div>
+          <span>{tr("Sans mot de passe")}</span>
+          <div class="r">{#each ["google", "microsoft"] as const as p (p)}<button type="button" class="by" title={tr("Se connecter avec {name}", { name: PROV[p] })} onclick={() => browser(p)}><Icon name="browser" size={15} /> {PROV[p]}</button>{/each}</div>
         </div>
         {#if hint}<p class="note"><Icon name="info" /> <span>{hint[1]()} <button type="button" class="lk" onclick={() => app.openLink(hint[2])}>{hint[2].includes("ovh") ? tr("Ouvrir le webmail") : tr("Le créer")}</button></span></p>{/if}
         <p class="muted small">{tr("Le mot de passe est gardé dans le trousseau du système, jamais dans un fichier.")} <button type="button" class="lk" onclick={() => (step = "server")}>{tr("Réglages manuels")}</button></p>
+      {:else if step === "id"}
+        {@const p = a.provider as Prov}
+        <p class="top0">{tr("{name} n'accepte que les programmes déclarés chez lui. Cette déclaration est gratuite, se fait une seule fois et sert à tous vos comptes {name}.", { name: PROV[p] })}</p>
+        <ol><li><button type="button" class="lk" onclick={() => app.openLink(STEPS[p].url)}>{tr("Ouvrir la page de {name}", { name: PROV[p] })}</button></li>{#each STEPS[p].list as t (t)}<li>{t}</li>{/each}</ol>
+        <div class="g">
+          <span>{tr("ID d'application")}</span><input bind:value={appId} required spellcheck="false" placeholder={p === "google" ? "….apps.googleusercontent.com" : "00000000-0000-0000-0000-000000000000"} />
+          {#if p === "google"}<span>{tr("Code secret")}</span><input type="password" bind:value={appSecret} required autocomplete="off" />{/if}
+        </div>
+        {#if p === "google"}<p class="muted small">{tr("Plus simple pour un seul compte Gmail : un mot de passe d'application.")} <button type="button" class="lk" onclick={() => (app.openLink("https://myaccount.google.com/apppasswords"), (a.auth = "password"), (step = "mail"))}>{tr("Le créer")}</button></p>{/if}
       {:else}
         <datalist id="profiles">{#each [...new Set(["pro", "perso", ...app.profiles])] as p (p)}<option value={p}></option>{/each}</datalist>
         {#if a.kind === "dav"}
@@ -175,7 +251,7 @@
                 <span>{tr("Mot de passe")}</span><input type="password" bind:value={password} autocomplete="off" placeholder={isNew ? "" : tr("(inchangé)")} />
               {/if}
             </div>
-            {#if a.auth === "oauth" && !clientId}<p class="note"><Icon name="warning" /> <span>{tr("{name} exige un identifiant d'application, gratuit, à créer une seule fois. Sans lui, la connexion par navigateur est impossible.", { name: a.provider === "microsoft" ? "Microsoft" : "Google" })} <button type="button" class="lk" onclick={() => (app.settings = "advanced")}>{tr("L'indiquer dans les paramètres")}</button></span></p>
+            {#if a.auth === "oauth" && !known(a.provider)}<p class="note"><Icon name="warning" /> <span>{tr("{name} exige un identifiant d'application, gratuit, à créer une seule fois. Sans lui, la connexion par navigateur est impossible.", { name: a.provider === "microsoft" ? "Microsoft" : "Google" })} <button type="button" class="lk" onclick={() => (step = "id")}>{tr("Le créer")}</button></span></p>
             {:else if hint && a.auth !== "oauth"}<p class="note"><Icon name="info" /> <span>{hint[1]()} <button type="button" class="lk" onclick={() => app.openLink(hint[2])}>{hint[2].includes("ovh") ? tr("Ouvrir le webmail") : tr("Le créer")}</button></span></p>{/if}
           </fieldset>
           <fieldset><legend>{tr("Envoi")}</legend>
@@ -208,14 +284,14 @@
   </form>
   {#snippet actions()}
     {#if !isNew}<button onclick={remove} disabled={!!busy}>{tr("Retirer le compte…")}</button>{/if}
-    <button class="primary" form="acc" disabled={!!busy}>{step === "mail" ? tr("Continuer") : isNew ? tr("Ajouter") : tr("Enregistrer")}</button>
+    <button class="primary" form="acc" disabled={!!busy}>{step === "mail" ? tr("Continuer") : step === "id" ? tr("Se connecter") : isNew ? tr("Ajouter") : tr("Enregistrer")}</button>
     {#if step === "server" && error && a.kind !== "dav" && a.auth !== "oauth"}<button disabled={!!busy} onclick={() => save(false)}>{tr("Enregistrer sans vérifier")}</button>{/if}
     <button onclick={() => (app.accountDlg = null)} disabled={!!busy}>{tr("Annuler")}</button>
   {/snippet}
 </Modal>
 
 <style>
-  .plain { border: none; padding: 0; margin: 0; min-width: 0; }
+  fieldset.plain { border: none !important; padding: 0; margin: 0; min-width: 0; }
   .g { display: grid; grid-template-columns: 130px 1fr; gap: 7px 10px; align-items: center; }
   .g > span { text-align: right; color: var(--muted); font-size: 12px; }
   .top { align-self: start; padding-top: 4px; }
@@ -226,6 +302,9 @@
   fieldset:not(.plain) { border: 1px solid var(--chrome-border); margin: 10px 0 6px; padding: 6px 10px 10px 0; }
   legend { color: var(--brand); font-weight: 600; padding: 0 4px; margin-left: 10px; }
   textarea { font: inherit; resize: vertical; }
+  .by { display: flex; align-items: center; gap: 6px; }
+  .top0 { margin-top: 0; }
+  ol { margin: 8px 0 12px; padding-left: 26px; line-height: 1.6; }
   .lk { border: none; background: none; color: var(--accent); padding: 2px 0; }
   .note { display: flex; gap: 8px; align-items: flex-start; background: var(--warn-bg); border: 1px solid var(--warn-border); padding: 7px 10px; font-size: 12px; margin: 10px 0 0 10px; }
   .small { font-size: 12px; }

@@ -19,7 +19,8 @@ whose look comes from [Orbiterm](https://github.com/Kaguyu-M/orbiterm).
 | Calendar, tasks | CalDAV, local or online (ICS) calendars, day / week / month / list views, recurrence, reminders, invitations sent and received, quick add “Lunch tomorrow 12:30 @ Lyon” |
 | Contacts | CardDAV and local address books, mailing lists, duplicate merging, birthdays, vCard and CSV import |
 | Others | notes, all attachments in one view, RSS / Atom feeds, Teams / Slack / WhatsApp Web in tabs |
-| Data | import and export (mbox, eml, ics, vcf, csv), automatic backup, restore |
+| Data | **move from Thunderbird and Outlook** (mail, contacts, calendars, tasks, account settings), import and export (mbox, eml, ics, vcf, csv), automatic backup, restore |
+| Updates | new versions announced; on Windows, installed from the application once their signature is checked |
 | Look | French and English, a clean modern style or the classic style, each in cream, brown, light grey, dark grey, cyberpunk or ASCII; light or dark violet in the modern style |
 
 What is missing compared with eM Client, Thunderbird and Betterbird: [`docs/COMPARAISON.md`](docs/COMPARAISON.md) (in French).
@@ -42,9 +43,14 @@ npx tauri build              # Linux: .deb and .rpm in src-tauri/target/release/
 - **Domain at OVH**: full address and password of the address (the webmail one). The server is found by itself, also for the
   Email Pro and Exchange offers.
 - **Gmail, iCloud, Yahoo**: create an *app password* (Orbimail gives the link).
-- **Outlook.com, Microsoft 365**: Microsoft only accepts signing in with the browser, from a registered application. Create a
-  free identifier on [entra.microsoft.com](https://entra.microsoft.com) (“public client” type), then paste it in Settings → Advanced.
+- **Outlook.com, Microsoft 365**: “Microsoft” button of the add window, then sign in with the browser. The first time, Microsoft
+  asks for a free application identifier: Orbimail opens the page and gives the steps. The “Google” button works the same way.
   Exchange (EWS, Graph) is not supported: the account must allow IMAP and SMTP.
+
+## Moving from another program
+
+File menu → “Move from Thunderbird or Outlook…”. The Thunderbird profile and the Outlook files (.pst) are found automatically or
+chosen by hand; they are only read. A second import doubles nothing. Passwords are not taken over.
 
 ## Security
 

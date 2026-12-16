@@ -17,6 +17,21 @@ export const STEPS = [
     await t.eval(`await button("Ajouter un compte"); const s = document.documentElement.dataset.form === "modern";
       if (s !== ${j(t.theme.startsWith("modern"))}) throw new Error("le thème demandé n'est pas appliqué");`);
   }],
+  ["Rechercher une mise à jour, n'en installer aucune sans vérification", (t) => t.eval(`
+    const u = await inv("update_check"); if (!/^\\d+(\\.\\d+)+$/.test(u.latest) || !u.url.includes("/v" + u.latest)) throw new Error("réponse inattendue : " + JSON.stringify(u));
+    for (const [c, a] of [["update_install", {}], ["update_download", { version: "0.0.1" }], ["update_download", { version: "9.9.9/../x" }]])
+      if (await inv(c, a).then(() => true, () => false)) throw new Error(c + " accepté sans raison");`)],
+  ["Connexion par navigateur : marche à suivre pour l'identifiant", (t) => t.eval(`
+    for (const [name, fields] of [["Microsoft", 1], ["Google", 2]]) {
+      await click("Ajouter un compte"); await click("Se connecter avec " + name);
+      await until("la marche à suivre", () => all(".modal ol li").length >= 4 && all(".modal .g input").length === fields);
+      await click("Annuler", ".modal button"); await until("la fermeture", () => !one(".modal"));
+    }`)],
+  ["Reprendre le courrier de Thunderbird", (t) => t.eval(`
+    await click("Venir de Thunderbird ou d'Outlook"); await click("Thunderbird — essai", ".modal button");
+    await until("les dossiers trouvés", () => all(".modal .list label").length === 2 && text(one(".modal")).includes("luc@exemple.invalid"));
+    await click("Importer", ".modal footer button"); await until("la fin de l'import", () => text(one(".modal")).includes("Import terminé"));
+    await click("Fermer", ".modal footer button"); await view("2025"); await row("Facture reprise");`)],
   ["Ajouter un compte (courrier, agenda, contacts)", (t) => t.eval(`
     await click("Ajouter un compte");
     const i = await until("la fenêtre du compte", () => { const l = all(".modal input"); return l.length > 2 && l; });

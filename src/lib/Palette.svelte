@@ -42,6 +42,7 @@
     { icon: "attach", label: tr("Pièces jointes"), hint: "", go: () => app.open("files") },
     { icon: "save", label: tr("Sauvegarder…"), hint: "", go: () => app.backupDialog() },
     { icon: "download", label: tr("Importer…"), hint: "", go: () => app.importDialog() },
+    { icon: "download", label: tr("Venir de Thunderbird ou d'Outlook…"), hint: "", go: () => (app.migrate = {}) },
     { icon: "plus", label: tr("Ajouter un compte"), hint: "", go: () => (app.accountDlg = {}) },
   ]);
   const items = $derived.by(() => {

@@ -2,7 +2,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, emptyDraft, emptyEvent, errText, type Account, type Cal, type CalEvent, type Contact, type Draft, type Folder, type Lib, type Status, type Tag } from "./api";
+import { api, emptyDraft, emptyEvent, errText, type Account, type Cal, type CalEvent, type Contact, type Draft, type Folder, type Lib, type Status, type Tag, type Update } from "./api";
 import { i18n, resolveLang, tr } from "./i18n.svelte";
 import type { MenuItem } from "./MenuBar.svelte";
 import { loadPrefs, type Prefs } from "./prefs";
@@ -56,6 +56,7 @@ class App {
   prefs: Prefs = $state(loadPrefs(null));
   version = $state("");
   dir = $state("");
+  oauth: string[] = $state([]);
   accounts: Account[] = $state([]);
   folders: Folder[] = $state([]);
   tags: Tag[] = $state([]);
@@ -88,15 +89,19 @@ class App {
   choice: { text: string; options: string[]; resolve: (n: number | null) => void } | null = $state(null);
   palette = $state(false);
   about = $state(false);
+  /** new version offered */
+  update: Update | null = $state(null);
+  /** import from Thunderbird or Outlook; path: file already chosen */
+  migrate: { path?: string } | null = $state(null);
   reminders: { id: number; title: string; start: number; location: string }[] = $state([]);
 
   /** something covers the window: native webviews (chats) must step aside */
   overlay = $derived(
-    !!(this.ctx || this.menuOpen || this.ask || this.confirmAsk || this.info || this.pick || this.accountDlg || this.settings !== null || this.eventDlg || this.contactDlg || this.palette || this.about || this.reminders.length || this.toasts.length || this.choice),
+    !!(this.ctx || this.menuOpen || this.ask || this.confirmAsk || this.info || this.pick || this.accountDlg || this.settings !== null || this.eventDlg || this.contactDlg || this.palette || this.about || this.update || this.migrate || this.reminders.length || this.toasts.length || this.choice),
   );
   /** a dialog has the keyboard */
   modal = $derived(
-    !!(this.ask || this.confirmAsk || this.info || this.pick || this.accountDlg || this.settings !== null || this.eventDlg || this.contactDlg || this.palette || this.about || this.choice),
+    !!(this.ask || this.confirmAsk || this.info || this.pick || this.accountDlg || this.settings !== null || this.eventDlg || this.contactDlg || this.palette || this.about || this.update || this.migrate || this.choice),
   );
 
   async addFeed() {
@@ -112,6 +117,7 @@ class App {
     i18n.lang = resolveLang(this.prefs.lang);
     this.version = b.version;
     this.dir = b.dir;
+    this.oauth = b.oauth;
     this.accounts = b.accounts;
     for (const s of b.statuses) this.status[s.account] = s;
     await api.setLang(i18n.lang);
@@ -122,6 +128,24 @@ class App {
     // messages that were being written when the program stopped
     for (const d of await api.draftsKept().catch(() => [])) this.compose(d, false);
     this.openArgs(b.args);
+    const look = () => this.prefs.updateCheck && this.checkUpdate(false);
+    setTimeout(look, 10_000);
+    setInterval(look, 24 * 3600_000);
+  }
+
+  /** Looks for a new version; `asked`: by the user, who gets an answer in every case. */
+  async checkUpdate(asked = true) {
+    let u: Update;
+    try {
+      u = await api.updateCheck();
+    } catch (e) {
+      if (asked) this.toast(tr("Vérification impossible : {msg}", { msg: errText(e) }), true);
+      return;
+    }
+    if (!u.newer) {
+      if (asked) this.toast(tr("Orbimail est à jour ({v}).", { v: this.version }));
+    } else if (asked) this.update = u;
+    else if (u.latest !== this.prefs.updateSkip) this.toast(tr("Orbimail {v} est disponible.", { v: u.latest }), false, { label: tr("Mettre à jour…"), run: () => (this.update = u) }, 30_000);
   }
 
   private listen() {
@@ -179,7 +203,12 @@ class App {
   folder = (id: number | undefined) => this.folders.find((f) => f.id === id);
   unread = $derived(this.folders.filter((f) => f.role === "inbox" && this.shown.some((a) => a.id === f.account_id)).reduce((n, f) => n + f.unread, 0));
 
-  loadFolders = async () => void (this.folders = await api.folders());
+  loadFolders = async () => {
+    const l = await api.folders();
+    // an import creates the local account
+    if (l.some((f) => !this.accounts.some((a) => a.id === f.account_id))) this.accounts = (await api.boot()).accounts;
+    this.folders = l;
+  };
   loadTags = async () => void (this.tags = await api.tags());
   loadLib = async () => void (this.lib = await api.lib());
   loadCals = async () => void (this.cals = await api.cals());
@@ -360,11 +389,15 @@ class App {
   // ---- files
 
   async importPaths(paths: string[], folder: number | null = null, cal: number | null = null) {
+    const pst = paths.find((p) => /\.pst$/i.test(p));
+    if (pst) this.migrate = { path: pst };
+    paths = paths.filter((p) => !/\.pst$/i.test(p));
+    if (!paths.length) return;
     const n = await this.run(() => api.importFiles(paths, folder, cal));
     if (n !== undefined) this.toast(tr("{n} élément(s) importé(s).", { n }));
   }
   async importDialog(folder: number | null = null, cal: number | null = null) {
-    const p = await openDialog({ multiple: true, filters: [{ name: tr("Courrier, agendas, contacts"), extensions: ["eml", "mbox", "mbx", "ics", "vcf", "csv"] }] });
+    const p = await openDialog({ multiple: true, filters: [{ name: tr("Courrier, agendas, contacts"), extensions: ["eml", "mbox", "mbx", "ics", "vcf", "csv", "pst"] }] });
     if (p) await this.importPaths(Array.isArray(p) ? p : [p], folder, cal);
   }
   async exportDialog(what: "folder" | "cal", id: number, name: string, ext: string) {

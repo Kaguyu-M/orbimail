@@ -88,7 +88,7 @@
 
 <svelte:window onkeydowncapture={caught} />
 
-{#snippet chk(k: "threaded" | "groups" | "darkMail" | "confirmDelete" | "plain" | "spell" | "attachWarn" | "signReply" | "close_to_tray", text: string)}
+{#snippet chk(k: "threaded" | "groups" | "darkMail" | "confirmDelete" | "plain" | "spell" | "attachWarn" | "signReply" | "close_to_tray" | "updateCheck", text: string)}
   <label class="chk"><input type="checkbox" bind:checked={p[k]} onchange={save} /> {text}</label>
 {/snippet}
 
@@ -105,7 +105,7 @@
       </fieldset>
       <fieldset><legend>{tr("Système")}</legend>
         <label class="chk"><input type="checkbox" checked={auto} onchange={async (e) => { const on = e.currentTarget.checked; if (await app.run(async () => (await api.autostartSet(on), true))) auto = on; else auto = !on; }} /> {tr("Lancer Orbimail à l'ouverture de session (réduit)")}</label>
-        {@render chk("close_to_tray", tr("Garder Orbimail en zone de notification quand la fenêtre est fermée"))}
+        {@render chk("close_to_tray", tr("Garder Orbimail en zone de notification quand la fenêtre est fermée"))}{@render chk("updateCheck", tr("Rechercher les mises à jour au démarrage"))}
         <div class="row"><button onclick={() => app.run(() => api.defaultMail())}>{tr("Définir comme messagerie par défaut…")}</button></div>
       </fieldset>
       <fieldset><legend>{tr("Ne pas déranger")}</legend>
@@ -161,7 +161,7 @@
     {:else if at === "advanced"}
       <fieldset><legend>{tr("Données")}</legend>
         <div class="row"><span>{tr("Sauvegarde automatique")}</span><select bind:value={p.backup_days} onchange={save}><option value={0}>{tr("Jamais")}</option><option value={1}>{tr("Chaque jour")}</option><option value={7}>{tr("Chaque semaine")}</option></select></div>
-        <div class="row"><button onclick={() => app.backupDialog()}>{tr("Sauvegarder…")}</button><button onclick={() => app.restoreDialog()}>{tr("Restaurer…")}</button><button onclick={() => app.importDialog()}>{tr("Importer…")}</button></div>
+        <div class="row"><button onclick={() => app.backupDialog()}>{tr("Sauvegarder…")}</button><button onclick={() => app.restoreDialog()}>{tr("Restaurer…")}</button><button onclick={() => app.importDialog()}>{tr("Importer…")}</button><button onclick={() => ((app.settings = null), (app.migrate = {}))}>{tr("Venir de Thunderbird ou d'Outlook…")}</button></div>
         <p class="muted mono">{app.dir}</p>
       </fieldset>
       <fieldset><legend>{tr("Connexion par navigateur")}</legend>

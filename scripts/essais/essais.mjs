@@ -144,6 +144,7 @@ async function windows() {
       env: {
         ...process.env,
         ORBIMAIL_CONFIG_DIR: path.join(tmp, "donnees"),
+        ORBIMAIL_THUNDERBIRD_DIR: path.join(ROOT, "scripts/essais/thunderbird"),
         ORBIMAIL_LOG: "info",
         WEBVIEW2_USER_DATA_FOLDER: path.join(tmp, "web"),
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,

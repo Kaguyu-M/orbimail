@@ -105,6 +105,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -113,6 +117,14 @@ jobs:
 
       - name: Sommes de contrôle
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      # The application only installs an update whose list of hashes is signed with the key built
+      # into it. The private key is in the secret UPDATE_SIGNING_KEY (scripts/cle-de-signature.mjs),
+      # read from the environment, never written to the disk nor to the log.
+      - name: Signature des sommes de contrôle
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node scripts/signer.mjs dist/SHA256SUMS.txt
 
       - name: Créer ou mettre à jour la Release
         env:
