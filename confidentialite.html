@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbimail — règles de confidentialité</title>
+<link rel="alternate" hreflang="privacy.htmlfr" href="OTHER">
+<link rel="icon" type="image/png" href="orbimail.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <p class="lang">Français · <a href="privacy.html" hreflang="en" lang="en">English</a></p>
+  <h1><a href="./"><img src="orbimail.png" alt="Orbimail"></a>Règles de confidentialité</h1>
+  <p class="sub">Application Orbimail · dernière mise à jour : 18 décembre 2026</p>
+
+  <p>Orbimail est un logiciel de messagerie libre et gratuit qui s'installe et fonctionne sur votre ordinateur (Windows ou Linux). Ces règles expliquent quelles données l'application utilise, pourquoi, où elles sont gardées et comment les supprimer.</p>
+  <p class="card"><b>En bref :</b> Orbimail n'a pas de serveur. L'éditeur ne reçoit, ne stocke et ne consulte aucune de vos données. Tout se passe entre votre ordinateur et les fournisseurs de messagerie que vous choisissez.</p>
+
+  <h2>1. Données utilisées</h2>
+  <ul>
+    <li><b>Identifiants de vos comptes</b> : adresse, réglages des serveurs, mot de passe ou, pour Google et Microsoft, l'autorisation (jeton) donnée lors de la connexion.</li>
+    <li><b>Contenu de vos comptes</b> : messages et pièces jointes, dossiers, agendas et événements, carnets d'adresses et contacts, tâches.</li>
+    <li><b>Vos réglages</b> : préférences d'affichage, signatures, règles de tri, étiquettes, et ce que le filtre anti-indésirables a appris.</li>
+  </ul>
+  <p>Orbimail ne collecte aucune donnée d'utilisation, aucune statistique, aucun rapport d'erreur, aucun identifiant publicitaire.</p>
+
+  <h2>2. Pourquoi</h2>
+  <p>Ces données servent uniquement à faire fonctionner l'application à votre demande : afficher, rechercher, écrire, envoyer, ranger et supprimer vos messages ; afficher et modifier vos agendas et contacts ; les garder synchronisés avec votre fournisseur ; permettre la lecture hors connexion.</p>
+
+  <h2>3. Où elles sont gardées</h2>
+  <ul>
+    <li>Les mots de passe et jetons sont rangés dans le coffre sécurisé de votre système (Gestionnaire d'identification de Windows, trousseau du bureau sous Linux), jamais dans un fichier de l'application.</li>
+    <li>Une copie de vos messages, agendas et contacts est gardée sur votre ordinateur, dans votre dossier utilisateur. Vous pouvez la chiffrer avec un mot de passe (Paramètres → Sécurité).</li>
+    <li>Rien n'est envoyé à l'éditeur d'Orbimail ni stocké sur un serveur qui lui appartiendrait.</li>
+  </ul>
+
+  <h2>4. Partage avec des tiers</h2>
+  <p>Vos données ne sont ni vendues, ni louées, ni partagées. Orbimail échange des données seulement avec :</p>
+  <ul>
+    <li><b>Les serveurs de vos comptes</b> (Google, Microsoft, votre hébergeur…), pour recevoir et envoyer votre courrier et synchroniser vos agendas et contacts.</li>
+    <li><b>GitHub</b> (<code>api.github.com</code>), pour savoir si une nouvelle version existe ; aucune donnée personnelle n'est envoyée, et cette vérification peut être désactivée dans les paramètres.</li>
+    <li><b>La liste publique de réglages de Thunderbird</b> (<code>autoconfig.thunderbird.net</code>) et le domaine de votre adresse, à l'ajout d'un compte, pour trouver les réglages des serveurs ; seul le nom de domaine de l'adresse est envoyé.</li>
+    <li><b>Le service de traduction que vous avez choisi</b> (DeepL, LibreTranslate…), seulement quand vous demandez de traduire un message ; son texte lui est envoyé, sans les images.</li>
+    <li><b>Les serveurs des expéditeurs</b>, seulement si vous choisissez d'afficher les images distantes d'un message (elles sont bloquées par défaut).</li>
+  </ul>
+
+  <h2>5. Données des comptes Google</h2>
+  <p>Lorsque vous connectez un compte Google, Orbimail demande les autorisations suivantes :</p>
+  <ul>
+    <li><code>https://mail.google.com/</code> : lire, envoyer, ranger et supprimer les messages de Gmail (par IMAP et SMTP) ;</li>
+    <li><code>https://www.googleapis.com/auth/calendar</code> : afficher et modifier vos agendas Google ;</li>
+    <li><code>https://www.googleapis.com/auth/carddav</code> : afficher et modifier vos contacts Google.</li>
+  </ul>
+  <p>Ces données sont utilisées uniquement pour offrir ces fonctions de messagerie, d'agenda et de contacts, sur votre ordinateur et à votre demande. L'utilisation et le transfert à toute autre application des informations reçues des API Google par Orbimail respectent les <a href="https://developers.google.com/terms/api-services-user-data-policy">règles relatives aux données utilisateur des services d'API Google</a>, y compris les exigences d'utilisation limitée. En particulier, ces données ne sont pas transférées à des tiers, pas utilisées pour de la publicité, pas utilisées pour entraîner des modèles d'intelligence artificielle, et ne sont lues par aucune personne.</p>
+
+  <h2>6. Conservation et suppression</h2>
+  <ul>
+    <li>Retirer un compte dans Orbimail efface sa copie locale (messages, dossiers, agendas) et ses mots de passe ou jetons du coffre du système.</li>
+    <li>Les sauvegardes automatiques, si vous les avez activées, restent dans le dossier « sauvegardes » des données d'Orbimail jusqu'à ce que vous les supprimiez.</li>
+    <li>Pour retirer aussi l'autorisation chez Google : <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> ; chez Microsoft : <a href="https://account.live.com/consent/Manage">account.live.com/consent/Manage</a>.</li>
+    <li>Désinstaller Orbimail ne supprime pas les messages restés sur les serveurs de vos fournisseurs.</li>
+  </ul>
+
+  <h2>7. Sécurité</h2>
+  <p>Les échanges avec Google et Microsoft sont toujours chiffrés (TLS) ; avec les autres serveurs, Orbimail utilise le chiffrement réglé pour le compte. Les mises à jour installées par l'application sont vérifiées par une signature avant installation. Le code source est public et peut être examiné par tous.</p>
+
+  <h2>8. Enfants</h2>
+  <p>Orbimail ne s'adresse pas spécifiquement aux enfants et ne collecte sciemment aucune donnée les concernant.</p>
+
+  <h2>9. Modifications</h2>
+  <p>Toute modification de ces règles est publiée sur cette page, avec sa date. Leur historique est visible dans le <a href="https://github.com/Kaguyu-M/orbimail">dépôt du projet</a>.</p>
+
+  <h2>10. Contact</h2>
+  <p>Pour toute question sur ces règles ou vos données : <a href="https://github.com/Kaguyu-M/orbimail/issues">ouvrez un ticket sur GitHub</a>.</p>
+
+  <footer><a href="./">Accueil d'Orbimail</a></footer>
+</main>
+</body>
+</html>
